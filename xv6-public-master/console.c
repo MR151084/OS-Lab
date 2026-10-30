@@ -131,12 +131,13 @@ panic(char *s)
 #define CRTPORT 0x3d4
 static ushort *crt = (ushort*)P2V(0xb8000);  // CGA memory
 
+
+//!!Change 12!!
 static void
-cgaputc(int c)
+cgaputc_color(int c, int color)
 {
   int pos;
 
-  // Cursor position: col + 80*row.
   outb(CRTPORT, 14);
   pos = inb(CRTPORT+1) << 8;
   outb(CRTPORT, 15);
@@ -145,28 +146,38 @@ cgaputc(int c)
   if(c == '\n')
     pos += 80 - pos%80;
   else if(c == BACKSPACE){
-    if(pos > 0) --pos;
+    if(pos > 0)
+      --pos;
   } else
-    crt[pos++] = (c&0xff) | 0x0700;  // black on white
+    crt[pos++] = (c & 0xff) | ((color & 0xff) << 8);
 
   if(pos < 0 || pos > 25*80)
     panic("pos under/overflow");
 
-  if((pos/80) >= 24){  // Scroll up.
+  if((pos/80) >= 24){
     memmove(crt, crt+80, sizeof(crt[0])*23*80);
     pos -= 80;
-    memset(crt+pos, 0, sizeof(crt[0])*(24*80 - pos));
+    memset(crt+pos, 0, sizeof(crt[0])*(24*80-pos));
   }
 
   outb(CRTPORT, 14);
   outb(CRTPORT+1, pos>>8);
   outb(CRTPORT, 15);
   outb(CRTPORT+1, pos);
+
   crt[pos] = ' ' | 0x0700;
 }
 
-void
-consputc(int c)
+static void
+cgaputc(int c)
+{
+  cgaputc_color(c, 0x07);
+}
+
+
+//!!Change 13!!
+static void
+consputc_color(int c, int selected)
 {
   if(panicked){
     cli();
@@ -175,10 +186,37 @@ consputc(int c)
   }
 
   if(c == BACKSPACE){
-    uartputc('\b'); uartputc(' '); uartputc('\b');
-  } else
+    uartputc('\b');
+    uartputc(' ');
+    uartputc('\b');
+  }
+  else if(selected){
+    uartputc(0x1b);
+    uartputc('[');
+    uartputc('7');
+    uartputc('m');
+
     uartputc(c);
-  cgaputc(c);
+
+    uartputc(0x1b);
+    uartputc('[');
+    uartputc('0');
+    uartputc('m');
+  }
+  else{
+    uartputc(c);
+  }
+
+  if(selected)
+    cgaputc_color(c, 0x70);
+  else
+    cgaputc(c);
+}
+
+void
+consputc(int c)
+{
+  consputc_color(c, 0);
 }
 
 //!!Change 4!!
@@ -242,6 +280,46 @@ struct {
 #define KEY_LF 0xE4
 #define KEY_RT 0xE5
 
+
+//!!Change 14!!
+// Redraw the current input line and highlight selected characters.
+static void
+redraw_input(void)
+{
+  int i;
+  int lo, hi, cursor, tmp;
+  int selected;
+
+  cursor = input.c;
+  lo = input.sel_start;
+  hi = input.sel_end;
+
+  // Normalize selection boundaries.
+  if(lo > hi){
+    tmp = lo;
+    lo = hi;
+    hi = tmp;
+  }
+
+  // Move to the beginning of the input line.
+  consmove((int)input.w - (int)input.c);
+
+  // Redraw the input buffer.
+  for(i = input.w; i < input.e; i++){
+    selected = (input.sel_mode != 0 &&
+                i >= lo && i < hi);
+
+    consputc_color(
+      input.buf[i % INPUT_BUF],
+      selected
+    );
+  }
+
+  // Restore cursor position.
+  consmove(cursor - (int)input.e);
+}
+
+
 void
 consoleintr(int (*getc)(void))
 {
@@ -253,10 +331,16 @@ consoleintr(int (*getc)(void))
     switch(c){
 
     //!!Change 6!!
+    //!!Change 16!!
     case KEY_LF:
       if(input.c > input.w){
         input.c--;
         consmove(-1);
+
+        if(input.sel_mode == 1){
+          input.sel_end = input.c;
+          redraw_input();
+        }
       }
       break;
 
@@ -264,6 +348,11 @@ consoleintr(int (*getc)(void))
       if(input.c < input.e){
         input.c++;
         consmove(1);
+
+        if(input.sel_mode == 1){
+          input.sel_end = input.c;
+          redraw_input();
+        }
       }
       break;
 
@@ -272,6 +361,11 @@ consoleintr(int (*getc)(void))
         input.c--;
         consmove(-1);
       }
+
+      if(input.sel_mode == 1){
+        input.sel_end = input.c;
+        redraw_input();
+      }
       break;
 
     case C('E'):
@@ -279,6 +373,26 @@ consoleintr(int (*getc)(void))
         input.c++;
         consmove(1);
       }
+
+      if(input.sel_mode == 1){
+        input.sel_end = input.c;
+        redraw_input();
+      }
+      break;
+
+    //!!Change 15!!
+    case C('I'):  // Start or finish selection.
+      if(input.sel_mode == 0 || input.sel_mode == 2){
+        input.sel_start = input.c;
+        input.sel_end = input.c;
+        input.sel_mode = 1;
+      }
+      else {
+        input.sel_end = input.c;
+        input.sel_mode = 2;
+      }
+
+      redraw_input();
       break;
 
     case C('P'):  // Process listing.
