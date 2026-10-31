@@ -511,12 +511,54 @@ consoleintr(int (*getc)(void))
           input.c = input.e;
         }
         else {
-          // Shift characters to the right.
+          //!!Change 18!!
+          uint old_e;
+          int replace_selection;
+
+          replace_selection = 0;
+
+          // Check whether a completed, non-empty selection exists.
+          if(input.sel_mode == 2 &&
+            input.sel_start != input.sel_end){
+
+            start = input.sel_start < input.sel_end ?
+                    input.sel_start : input.sel_end;
+
+            end = input.sel_start > input.sel_end ?
+                  input.sel_start : input.sel_end;
+
+            old_e = input.e;
+
+            // Move the physical cursor to the beginning of selection.
+            consmove((int)start - (int)input.c);
+
+            // Remove the selected range from the input buffer.
+            for(i = 0; i < (int)(input.e - end); i++)
+              input.buf[(start+i) % INPUT_BUF] =
+                input.buf[(end+i) % INPUT_BUF];
+
+            input.e -= end - start;
+            input.c = start;
+
+            replace_selection = 1;
+          }
+
+          // Clear selection state after editing.
+          if(input.sel_mode != 0){
+            input.sel_start = input.c;
+            input.sel_end = input.c;
+            input.sel_mode = 0;
+
+            // Remove any unfinished selection highlight.
+            if(!replace_selection)
+              redraw_input();
+          }
+
+          // Insert the new character at the current cursor.
           for(i = input.e; i > input.c; i--)
             input.buf[i % INPUT_BUF] =
               input.buf[(i-1) % INPUT_BUF];
 
-          // Insert the new character at the cursor.
           input.buf[input.c % INPUT_BUF] = c;
           input.e++;
 
@@ -526,9 +568,25 @@ consoleintr(int (*getc)(void))
           for(i = 0; i < n; i++)
             consputc(input.buf[(input.c+i) % INPUT_BUF]);
 
-          // Keep the cursor after the inserted character.
+          // Move cursor after the inserted character.
           input.c++;
-          consmove(-(n-1));
+
+          input.sel_start = input.c;
+          input.sel_end = input.c;
+
+          if(replace_selection){
+
+            // Clear screen cells left by the removed characters.
+            for(i = 0; i < (int)(old_e - input.e); i++)
+              consputc(' ');
+
+            // Restore cursor to its logical position.
+            consmove((int)input.c - (int)old_e);
+          }
+          else{
+            // Preserve normal insertion behavior.
+            consmove(-(n-1));
+          }
         }
 
         if(c == '\n' || c == C('D') ||
