@@ -35,7 +35,7 @@ main(void)
   cprintf("----------------------------------------\n");
   cprintf("Group Members:\n");
   cprintf("\t1- MohammadReza Norouz Ghaleh Noee: 810103541\n");
-  cprintf("\t2- Moein Golshani Gargari: 81010304\n");
+  cprintf("\t2- Moein Golshani Gargari: 810103504\n");
   cprintf("\t3- MohammadParsa Abedi: 810103559\n");
   cprintf("----------------------------------------\n");
   
