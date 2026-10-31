@@ -324,7 +324,9 @@ void
 consoleintr(int (*getc)(void))
 {
   //!!Change 7!!
+  //!!Change 17!!
   int c, doprocdump = 0, i, n;
+  uint start, end;
 
   acquire(&cons.lock);
   while((c = getc()) >= 0){
@@ -411,28 +413,75 @@ consoleintr(int (*getc)(void))
       consmove(-n);
       input.e = input.w;
       input.c = input.w;
+      //!!Change 17!!
+      input.sel_start = input.c;
+      input.sel_end = input.c;
+      input.sel_mode = 0;
       break;
 
       //!!Change 9!!
+      //!!Change 17!!
     case C('H'): case '\x7f':  // Backspace
-      if(input.c > input.w){
-        input.c--;
 
-        for(i = input.c; i < input.e - 1; i++)
-          input.buf[i % INPUT_BUF] =
-            input.buf[(i+1) % INPUT_BUF];
+      // Use the selected range when selection has been completed.
+      // Otherwise, delete the single character before the cursor.
+      if(input.sel_mode == 2 && input.sel_start != input.sel_end){
+        start = input.sel_start < input.sel_end ?
+                input.sel_start : input.sel_end;
 
-        input.e--;
-        n = input.e - input.c;
+        end = input.sel_start > input.sel_end ?
+              input.sel_start : input.sel_end;
+      }
+      else if(input.c > input.w){
+        start = input.c - 1;
+        end = input.c;
+      }
+      else{
+        start = input.c;
+        end = input.c;
+      }
 
-        consmove(-1);
+      if(start < end){
+        n = end - start;
+
+        // Move the physical cursor to the beginning of the range.
+        consmove((int)start - (int)input.c);
+
+        // Shift the suffix left to overwrite the deleted range.
+        for(i = 0; i < (int)(input.e - end); i++)
+          input.buf[(start + i) % INPUT_BUF] =
+            input.buf[(end + i) % INPUT_BUF];
+
+        input.e -= n;
+        input.c = start;
+
+        // Any deletion ends the current selection.
+        input.sel_start = input.c;
+        input.sel_end = input.c;
+        input.sel_mode = 0;
+
+        // Redraw the edited line and clear the cells left at its end.
+        consmove((int)input.w - (int)input.c);
+
+        for(i = input.w; i < input.e; i++)
+          consputc(input.buf[i % INPUT_BUF]);
 
         for(i = 0; i < n; i++)
-          consputc(input.buf[(input.c+i) % INPUT_BUF]);
+          consputc(' ');
 
-        consputc(' ');
-        consmove(-(n+1));
+        // Restore the cursor to the beginning of the deleted range.
+        consmove((int)input.c - (int)(input.e + n));
       }
+      else if(input.sel_mode != 0){
+
+        // Cancel an unfinished or empty selection without deleting text.
+        input.sel_start = input.c;
+        input.sel_end = input.c;
+        input.sel_mode = 0;
+
+        redraw_input();
+      }
+
       break;
 
       //!!Change 10!!
@@ -442,6 +491,16 @@ consoleintr(int (*getc)(void))
 
         // Enter and Ctrl+D are always handled at the end.
         if(c == '\n' || c == C('D')){
+
+            //!!Change 17!!
+            // A submitted line must not carry a selection into the next line.
+          if(input.sel_mode != 0){
+            input.sel_start = input.c;
+            input.sel_end = input.c;
+            input.sel_mode = 0;
+            redraw_input();
+          }
+
           if(input.c < input.e){
             consmove((int)(input.e - input.c));
             input.c = input.e;
@@ -480,7 +539,21 @@ consoleintr(int (*getc)(void))
             input.c = input.e;
           }
 
+          //!!Change 17!!
+          // Clear any remaining selection before committing the input line.
+          if(input.sel_mode != 0){
+            input.sel_start = input.c;
+            input.sel_end = input.c;
+            input.sel_mode = 0;
+            redraw_input();
+          }
+
           input.w = input.e;
+
+          input.sel_start = input.c;
+          input.sel_end = input.c;
+          input.sel_mode = 0;
+
           wakeup(&input.r);
         }
       }
