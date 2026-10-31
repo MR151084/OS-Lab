@@ -19,6 +19,24 @@
 #define MAX_ALIAS_NAME 100
 #define MAX_ALIAS_CMD 100
 
+
+//!!Change 21!!
+#define HISTORY_SIZE 10
+#define HISTORY_CMD_LEN 100
+
+struct history_entry {
+  int number;
+  char command[HISTORY_CMD_LEN];
+};
+
+static struct history_entry history_entries[HISTORY_SIZE];
+static int history_count = 0;
+static int history_next_number = 1;
+
+//!!Change 22!!
+static int history_next_slot = 0;
+
+
 struct alias {
   int used;
   char name[MAX_ALIAS_NAME];
@@ -68,8 +86,13 @@ int fork1(void);  // Fork but panics on failure.
 void panic(char*);
 struct cmd *parsecmd(char*);
 
+//!!Change 23!!
+static int is_history_command(char *line);
+
+
 //!!Change 20!!
 static int expand_alias(char *line, char *dst, int dst_size);
+
 
 // Execute cmd.  Never returns.
 void
@@ -157,6 +180,275 @@ getcmd(char *buf, int nbuf)
   if(buf[0] == 0) // EOF
     return -1;
   return 0;
+}
+
+
+//!!Change 23!!
+// Add a command to the history ring buffer.
+static void
+add_history(char *command)
+{
+  int len, i, slot, nonempty;
+
+  len = strlen(command);
+
+  // Remove trailing newline and carriage return.
+  while(len > 0 &&
+        (command[len-1] == '\n' || command[len-1] == '\r'))
+    len--;
+
+  // Ignore empty or whitespace-only commands.
+  nonempty = 0;
+
+  for(i = 0; i < len; i++){
+    if(!strchr(" \t\r\n\v", command[i])){
+      nonempty = 1;
+      break;
+    }
+  }
+
+  if(!nonempty)
+    return;
+
+  // Keep the command null-terminated.
+  if(len >= HISTORY_CMD_LEN)
+    len = HISTORY_CMD_LEN - 1;
+
+  slot = history_next_slot;
+
+  history_entries[slot].number = history_next_number;
+
+  for(i = 0; i < len; i++)
+    history_entries[slot].command[i] = command[i];
+
+  history_entries[slot].command[len] = '\0';
+
+  history_next_number++;
+
+  // Advance the ring buffer.
+  history_next_slot = (history_next_slot + 1) % HISTORY_SIZE;
+
+  if(history_count < HISTORY_SIZE)
+    history_count++;
+}
+
+
+// Return the physical slot of the oldest retained command.
+static int
+history_oldest_slot(void)
+{
+  return (history_next_slot - history_count + HISTORY_SIZE)
+         % HISTORY_SIZE;
+}
+
+
+// Print history entries in chronological order.
+static void
+print_history(void)
+{
+  int first, i, slot;
+
+  if(history_count == 0){
+    printf(1, "history: no commands\n");
+    return;
+  }
+
+  first = history_oldest_slot();
+
+  for(i = 0; i < history_count; i++){
+    slot = (first + i) % HISTORY_SIZE;
+
+    printf(1, "%d  %s\n",
+           history_entries[slot].number,
+           history_entries[slot].command);
+  }
+}
+
+
+// Check whether the complete command is exactly "history".
+static int
+is_history_command(char *line)
+{
+  char *p;
+
+  p = line;
+
+  // Skip leading whitespace.
+  while(*p && strchr(" \t\r\n\v", *p))
+    p++;
+
+  if(p[0] != 'h' || p[1] != 'i' || p[2] != 's' ||
+     p[3] != 't' || p[4] != 'o' || p[5] != 'r' ||
+     p[6] != 'y')
+    return 0;
+
+  p += 7;
+
+  // Skip trailing whitespace.
+  while(*p && strchr(" \t\r\n\v", *p))
+    p++;
+
+  return *p == '\0';
+}
+
+
+//!!Change 24!!
+// Expand !!, !number, and !prefix.
+// Return values:
+//  1: command was expanded
+//  0: input was not a history expansion
+// -1: invalid or unmatched history expansion
+static int
+expand_history(char *line, char *dst, int dst_size)
+{
+  char *p, *end, *q;
+
+  int line_len, selector_len, prefix_len;
+  int i, j, first, slot, found;
+  int number, digit, is_number, overflow;
+
+  if(dst_size <= 0)
+    return -1;
+
+  p = line;
+
+  // Skip leading whitespace.
+  while(*p && strchr(" \t\r\n\v", *p))
+    p++;
+
+  end = line + strlen(line);
+
+  // Ignore trailing whitespace while checking the selector.
+  while(end > p && strchr(" \t\r\n\v", end[-1]))
+    end--;
+
+  // Normal commands are copied unchanged.
+  if(p == end || *p != '!'){
+    line_len = strlen(line);
+
+    if(line_len >= dst_size)
+      return -1;
+
+    for(i = 0; i <= line_len; i++)
+      dst[i] = line[i];
+
+    return 0;
+  }
+
+  // A history selector must be a single token.
+  for(q = p; q < end; q++){
+    if(strchr(" \t\r\n\v", *q))
+      return -1;
+  }
+
+  selector_len = end - p;
+
+  if(history_count == 0)
+    return -1;
+
+  found = -1;
+
+  // Case 1: !!
+  if(selector_len == 2 && p[1] == '!'){
+
+    found = (history_next_slot + HISTORY_SIZE - 1)
+            % HISTORY_SIZE;
+
+  } else {
+
+    // Check whether the selector contains only digits.
+    is_number = (selector_len > 1);
+
+    for(q = p + 1; q < end; q++){
+      if(*q < '0' || *q > '9'){
+        is_number = 0;
+        break;
+      }
+    }
+
+    // Case 2: !number
+    if(is_number){
+
+      number = 0;
+      overflow = 0;
+
+      for(q = p + 1; q < end; q++){
+
+        digit = *q - '0';
+
+        // Prevent integer overflow.
+        if(number > 214748364 ||
+           (number == 214748364 && digit > 7)){
+          overflow = 1;
+          break;
+        }
+
+        number = number * 10 + digit;
+      }
+
+      if(overflow)
+        return -1;
+
+      first = history_oldest_slot();
+
+      for(i = 0; i < history_count; i++){
+
+        slot = (first + i) % HISTORY_SIZE;
+
+        if(history_entries[slot].number == number){
+          found = slot;
+          break;
+        }
+      }
+
+    } else {
+
+      // Case 3: !prefix
+      prefix_len = selector_len - 1;
+
+      if(prefix_len == 0)
+        return -1;
+
+      first = history_oldest_slot();
+
+      // Search from newest to oldest.
+      for(i = history_count - 1; i >= 0; i--){
+
+        slot = (first + i) % HISTORY_SIZE;
+
+        line_len = strlen(history_entries[slot].command);
+
+        if(line_len < prefix_len)
+          continue;
+
+        for(j = 0; j < prefix_len; j++){
+
+          if(history_entries[slot].command[j] != p[j+1])
+            break;
+        }
+
+        if(j == prefix_len){
+          found = slot;
+          break;
+        }
+      }
+    }
+  }
+
+  // No matching command was found.
+  if(found < 0)
+    return -1;
+
+  // Copy the selected command to the destination buffer.
+  line_len = strlen(history_entries[found].command);
+
+  if(line_len >= dst_size)
+    return -1;
+
+  for(i = 0; i <= line_len; i++)
+    dst[i] = history_entries[found].command[i];
+
+  return 1;
 }
 
 
@@ -368,15 +660,18 @@ expand_alias(char *line, char *dst, int dst_size)
   return 0;
 }
 
+
+//!!Change 25!!
 int
 main(void)
 {
   static char buf[100];
+  static char history_expanded[100];
 
   //!!Change 20!!
   static char expanded[100];
 
-  int fd;
+  int fd, history_result, command_len;
 
   // Ensure that three file descriptors are open.
   while((fd = open("console", O_RDWR)) >= 0){
@@ -390,22 +685,57 @@ main(void)
   //!!Change 20!!
   while(getcmd(buf, sizeof(buf)) >= 0){
 
+    // Apply history expansion before alias expansion.
+    history_result = expand_history(buf,
+                                    history_expanded,
+                                    sizeof(history_expanded));
+
+    if(history_result < 0){
+      printf(2, "history: no matching event or invalid expansion\n");
+      continue;
+    }
+
+    // Display the expanded command before execution.
+    if(history_result == 1)
+      printf(1, "%s\n", history_expanded);
+
+    // Store the command after history expansion.
+    // Do not store !!, !number, or !prefix themselves.
+    add_history(history_expanded);
+
     // Handle alias definitions.
-    if(set_alias(buf))
+    if(set_alias(history_expanded))
       continue;
 
     // Expand the first command word.
-    if(expand_alias(buf, expanded, sizeof(expanded)) < 0){
+    if(expand_alias(history_expanded,
+                    expanded,
+                    sizeof(expanded)) < 0){
+
       printf(2, "alias: expanded command is too long\n");
+      continue;
+    }
+
+    // Remove trailing line terminators.
+    command_len = strlen(expanded);
+
+    while(command_len > 0 &&
+          (expanded[command_len-1] == '\n' ||
+           expanded[command_len-1] == '\r')){
+
+      expanded[--command_len] = '\0';
+    }
+
+    // Handle the history built-in command.
+    if(is_history_command(expanded)){
+      print_history();
       continue;
     }
 
     // Chdir must be called by the parent, not the child.
     if(expanded[0] == 'c' &&
-      expanded[1] == 'd' &&
-      expanded[2] == ' '){
-
-      expanded[strlen(expanded)-1] = 0;
+       expanded[1] == 'd' &&
+       expanded[2] == ' '){
 
       if(chdir(expanded+3) < 0)
         printf(2, "cannot cd %s\n", expanded+3);
