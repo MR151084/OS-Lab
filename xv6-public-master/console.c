@@ -274,6 +274,11 @@ struct {
   int sel_mode;    // 0: inactive, 1: selecting, 2: selected
 } input;
 
+//!!Change 19!!
+// Temporary clipboard for copy/paste operations.
+static char clipboard[INPUT_BUF];
+static uint clipboard_len;
+
 #define C(x)  ((x)-'@')  // Control-x
 
 //!!Change 5!!
@@ -325,8 +330,11 @@ consoleintr(int (*getc)(void))
 {
   //!!Change 7!!
   //!!Change 17!!
+  //!!Change 19!!
   int c, doprocdump = 0, i, n;
   uint start, end;
+  uint paste_len, remove_len;
+  uint old_e, old_c, display_end;
 
   acquire(&cons.lock);
   while((c = getc()) >= 0){
@@ -395,6 +403,127 @@ consoleintr(int (*getc)(void))
       }
 
       redraw_input();
+      break;
+
+    //!!Change 19!!
+    // Copy selected text into clipboard.
+    case C('C'):
+
+      if(input.sel_mode == 2 &&
+        input.sel_start != input.sel_end){
+
+        // Normalize selection boundaries.
+        start = input.sel_start < input.sel_end ?
+                input.sel_start : input.sel_end;
+
+        end = input.sel_start > input.sel_end ?
+              input.sel_start : input.sel_end;
+
+        // Save selected text length.
+        clipboard_len = end - start;
+
+        // Copy selected characters.
+        for(i = 0; i < (int)clipboard_len; i++)
+          clipboard[i] =
+            input.buf[(start + i) % INPUT_BUF];
+      }
+
+      // Keep selection active after copying.
+      break;
+
+    
+    //!!Change 19!!
+    // Paste clipboard contents at cursor or replace selection.
+    case C('V'):
+
+      old_c = input.c;
+      old_e = input.e;
+
+      start = input.c;
+      end = input.c;
+      remove_len = 0;
+
+      // Check whether a completed selection exists.
+      if(input.sel_mode == 2 &&
+        input.sel_start != input.sel_end){
+
+        start = input.sel_start < input.sel_end ?
+                input.sel_start : input.sel_end;
+
+        end = input.sel_start > input.sel_end ?
+              input.sel_start : input.sel_end;
+
+        remove_len = end - start;
+      }
+
+      paste_len = clipboard_len;
+
+      // Empty clipboard: do not modify the input.
+      if(paste_len == 0){
+        if(input.sel_mode != 0){
+          input.sel_start = input.c;
+          input.sel_end = input.c;
+          input.sel_mode = 0;
+          redraw_input();
+        }
+        break;
+      }
+
+      // Check available input buffer capacity.
+      if(paste_len > INPUT_BUF -
+        (input.e - input.r - remove_len)){
+
+        if(input.sel_mode != 0){
+          input.sel_start = input.c;
+          input.sel_end = input.c;
+          input.sel_mode = 0;
+          redraw_input();
+        }
+
+        break;
+      }
+
+      // Remove selected characters by shifting suffix left.
+      for(i = 0; i < (int)(input.e - end); i++)
+        input.buf[(start + i) % INPUT_BUF] =
+          input.buf[(end + i) % INPUT_BUF];
+
+      input.e -= remove_len;
+      input.c = start;
+
+      // Make room for clipboard contents.
+      for(i = input.e; i > input.c; i--)
+        input.buf[(i + paste_len - 1) % INPUT_BUF] =
+          input.buf[(i - 1) % INPUT_BUF];
+
+      // Insert clipboard contents.
+      for(i = 0; i < (int)paste_len; i++)
+        input.buf[(input.c + i) % INPUT_BUF] =
+          clipboard[i];
+
+      input.e += paste_len;
+      input.c += paste_len;
+
+      // End selection after paste.
+      input.sel_start = input.c;
+      input.sel_end = input.c;
+      input.sel_mode = 0;
+
+      // Redraw input line.
+      consmove((int)input.w - (int)old_c);
+
+      for(i = input.w; i < input.e; i++)
+        consputc(input.buf[i % INPUT_BUF]);
+
+      // Clear remaining cells from previous input.
+      display_end = input.e > old_e ? input.e : old_e;
+
+      for(i = input.e; i < display_end; i++)
+        consputc(' ');
+
+      // Restore cursor position.
+      consmove((int)input.c - (int)display_end);
+
       break;
 
     case C('P'):  // Process listing.
