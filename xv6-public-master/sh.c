@@ -13,6 +13,21 @@
 
 #define MAXARGS 10
 
+
+//!!Change 20!!
+#define MAX_ALIAS 10
+#define MAX_ALIAS_NAME 100
+#define MAX_ALIAS_CMD 100
+
+struct alias {
+  int used;
+  char name[MAX_ALIAS_NAME];
+  char command[MAX_ALIAS_CMD];
+};
+
+static struct alias aliases[MAX_ALIAS];
+
+
 struct cmd {
   int type;
 };
@@ -52,6 +67,9 @@ struct backcmd {
 int fork1(void);  // Fork but panics on failure.
 void panic(char*);
 struct cmd *parsecmd(char*);
+
+//!!Change 20!!
+static int expand_alias(char *line, char *dst, int dst_size);
 
 // Execute cmd.  Never returns.
 void
@@ -141,10 +159,223 @@ getcmd(char *buf, int nbuf)
   return 0;
 }
 
+
+//!!Change 20!!
+// Define or update an alias.
+// Return 1 if the input was an alias definition.
+static int
+set_alias(char *line)
+{
+  char *p, *eq, *command, *command_end;
+  int name_len, command_len;
+  int i, j, slot, free_slot, same;
+
+  p = line;
+
+  while(*p && strchr(" \t\r\n\v", *p))
+    p++;
+
+  // Check whether the command starts with "alias".
+  if(p[0] != 'a' || p[1] != 'l' || p[2] != 'i' ||
+     p[3] != 'a' || p[4] != 's' ||
+     (p[5] != ' ' && p[5] != '\t' &&
+      p[5] != '\r' && p[5] != '\n'))
+    return 0;
+
+  p += 5;
+
+  while(*p == ' ' || *p == '\t')
+    p++;
+
+  // Find the '=' separator.
+  eq = p;
+
+  while(*eq && *eq != '=' && *eq != '\r' && *eq != '\n')
+    eq++;
+
+  if(*eq != '='){
+    printf(2, "alias: expected name=command\n");
+    return 1;
+  }
+
+  name_len = eq - p;
+
+  if(name_len <= 0 || name_len >= MAX_ALIAS_NAME){
+    printf(2, "alias: invalid or too long name\n");
+    return 1;
+  }
+
+  // Alias names cannot contain whitespace.
+  for(i = 0; i < name_len; i++){
+    if(strchr(" \t\r\n\v", p[i])){
+      printf(2, "alias: invalid name\n");
+      return 1;
+    }
+  }
+
+  command = eq + 1;
+
+  while(*command == ' ' || *command == '\t')
+    command++;
+
+  // Remove the trailing newline.
+  command_end = command + strlen(command);
+
+  while(command_end > command &&
+        (command_end[-1] == '\n' || command_end[-1] == '\r'))
+    command_end--;
+
+  command_len = command_end - command;
+
+  if(command_len <= 0 || command_len >= MAX_ALIAS_CMD){
+    printf(2, "alias: invalid or too long command\n");
+    return 1;
+  }
+
+  slot = -1;
+  free_slot = -1;
+
+  // Search for an existing alias or an empty slot.
+  for(i = 0; i < MAX_ALIAS; i++){
+
+    if(!aliases[i].used){
+      if(free_slot < 0)
+        free_slot = i;
+
+      continue;
+    }
+
+    same = (strlen(aliases[i].name) == name_len);
+
+    if(same){
+      for(j = 0; j < name_len; j++){
+        if(aliases[i].name[j] != p[j]){
+          same = 0;
+          break;
+        }
+      }
+    }
+
+    if(same){
+      slot = i;
+      break;
+    }
+  }
+
+  // Use the existing slot when redefining an alias.
+  if(slot < 0)
+    slot = free_slot;
+
+  if(slot < 0){
+    printf(2, "alias: alias table is full\n");
+    return 1;
+  }
+
+  // Store alias name.
+  for(i = 0; i < name_len; i++)
+    aliases[slot].name[i] = p[i];
+
+  aliases[slot].name[name_len] = 0;
+
+  // Store corresponding command.
+  for(i = 0; i < command_len; i++)
+    aliases[slot].command[i] = command[i];
+
+  aliases[slot].command[command_len] = 0;
+
+  aliases[slot].used = 1;
+
+  return 1;
+}
+
+
+//!!Change 20!!
+// Expand only the first command word.
+// Recursive alias expansion is not performed.
+static int
+expand_alias(char *line, char *dst, int dst_size)
+{
+  char *p, *word_end, *rest;
+  int prefix_len, word_len, line_len;
+  int command_len, rest_len;
+  int i, j;
+
+  p = line;
+
+  while(*p && strchr(" \t\r\n\v", *p))
+    p++;
+
+  word_end = p;
+
+  while(*word_end &&
+        !strchr(" \t\r\n\v<|>&;()", *word_end))
+    word_end++;
+
+  word_len = word_end - p;
+
+  if(word_len == 0){
+    line_len = strlen(line);
+
+    if(line_len >= dst_size)
+      return -1;
+
+    strcpy(dst, line);
+    return 0;
+  }
+
+  for(i = 0; i < MAX_ALIAS; i++){
+
+    if(!aliases[i].used ||
+       strlen(aliases[i].name) != word_len)
+      continue;
+
+    for(j = 0; j < word_len; j++){
+      if(aliases[i].name[j] != p[j])
+        break;
+    }
+
+    if(j != word_len)
+      continue;
+
+    prefix_len = p - line;
+    rest = word_end;
+
+    command_len = strlen(aliases[i].command);
+    rest_len = strlen(rest);
+
+    if(prefix_len + command_len + rest_len >= dst_size)
+      return -1;
+
+    for(j = 0; j < prefix_len; j++)
+      dst[j] = line[j];
+
+    for(j = 0; j < command_len; j++)
+      dst[prefix_len + j] = aliases[i].command[j];
+
+    for(j = 0; j <= rest_len; j++)
+      dst[prefix_len + command_len + j] = rest[j];
+
+    return 1;
+  }
+
+  line_len = strlen(line);
+
+  if(line_len >= dst_size)
+    return -1;
+
+  strcpy(dst, line);
+
+  return 0;
+}
+
 int
 main(void)
 {
   static char buf[100];
+
+  //!!Change 20!!
+  static char expanded[100];
+
   int fd;
 
   // Ensure that three file descriptors are open.
@@ -156,18 +387,38 @@ main(void)
   }
 
   // Read and run input commands.
+  //!!Change 20!!
   while(getcmd(buf, sizeof(buf)) >= 0){
-    if(buf[0] == 'c' && buf[1] == 'd' && buf[2] == ' '){
-      // Chdir must be called by the parent, not the child.
-      buf[strlen(buf)-1] = 0;  // chop \n
-      if(chdir(buf+3) < 0)
-        printf(2, "cannot cd %s\n", buf+3);
+
+    // Handle alias definitions.
+    if(set_alias(buf))
+      continue;
+
+    // Expand the first command word.
+    if(expand_alias(buf, expanded, sizeof(expanded)) < 0){
+      printf(2, "alias: expanded command is too long\n");
       continue;
     }
+
+    // Chdir must be called by the parent, not the child.
+    if(expanded[0] == 'c' &&
+      expanded[1] == 'd' &&
+      expanded[2] == ' '){
+
+      expanded[strlen(expanded)-1] = 0;
+
+      if(chdir(expanded+3) < 0)
+        printf(2, "cannot cd %s\n", expanded+3);
+
+      continue;
+    }
+
     if(fork1() == 0)
-      runcmd(parsecmd(buf));
+      runcmd(parsecmd(expanded));
+
     wait();
   }
+
   exit();
 }
 
