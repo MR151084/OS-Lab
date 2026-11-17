@@ -122,6 +122,7 @@ int             wait(void);
 int             waitpid(int);
 void            wakeup(void*);
 void            yield(void);
+int             get_ancestors(int); //!!Change 2!!
 
 // swtch.S
 void            swtch(struct context**, struct context*);

@@ -106,6 +106,7 @@ extern int sys_write(void);
 extern int sys_uptime(void);
 extern int sys_simple_arithmetic_syscall(void); //!!Change 2!!
 extern int sys_mprotect(void); //change 2
+extern int sys_get_ancestors(void); //!!Change 2!!
 
 static int (*syscalls[])(void) = {
 [SYS_fork]    sys_fork,
@@ -132,6 +133,7 @@ static int (*syscalls[])(void) = {
 [SYS_simple_arithmetic_syscall] sys_simple_arithmetic_syscall,//!!Change 2!!
 [SYS_mprotect] sys_mprotect, // change 2
 [SYS_waitpid] sys_waitpid, // change 2p
+[SYS_get_ancestors] sys_get_ancestors, //!!Change 2!!
 };
 
 void

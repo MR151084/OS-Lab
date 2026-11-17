@@ -27,3 +27,6 @@
 #define SYS_mprotect 23
 //change 2p
 #define SYS_waitpid 24
+
+//!!Change 2!!
+#define SYS_get_ancestors 25
