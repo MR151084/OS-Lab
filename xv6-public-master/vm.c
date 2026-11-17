@@ -6,6 +6,11 @@
 #include "mmu.h"
 #include "proc.h"
 #include "elf.h"
+// change 2
+#include "fcntl.h"
+// change 2
+int  protectuvm(pde_t*, uint, int, int, uint);
+
 
 extern char data[];  // defined by kernel.ld
 pde_t *kpgdir;  // for use in scheduler()
@@ -308,6 +313,48 @@ clearpteu(pde_t *pgdir, char *uva)
   if(pte == 0)
     panic("clearpteu");
   *pte &= ~PTE_U;
+}
+// change 2
+int
+protectuvm(pde_t *pgdir, uint addr, int len, int prot, uint sz)
+{
+  pte_t *pte;
+  uint a, end;
+
+  if(addr % PGSIZE != 0 || len <= 0)
+    return -1;
+
+  if(prot != PROT_READ &&
+     prot != (PROT_READ | PROT_WRITE))
+    return -1;
+
+  if(addr >= sz || (uint)len > sz - addr)
+    return -1;
+
+  end = addr + (uint)len;
+
+  // First pass: validate all pages.
+  for(a = addr; a < PGROUNDUP(end); a += PGSIZE){
+    pte = walkpgdir(pgdir, (char*)a, 0);
+
+    if(pte == 0 || (*pte & PTE_P) == 0 || (*pte & PTE_U) == 0)
+      return -1;
+  }
+
+  // Second pass: update page permissions.
+  for(a = addr; a < PGROUNDUP(end); a += PGSIZE){
+    pte = walkpgdir(pgdir, (char*)a, 0);
+
+    if(prot & PROT_WRITE)
+      *pte |= PTE_W;
+    else
+      *pte &= ~PTE_W;
+  }
+
+  // Flush the TLB.
+  lcr3(V2P(pgdir));
+
+  return 0;
 }
 
 // Given a parent process's page table, create a copy

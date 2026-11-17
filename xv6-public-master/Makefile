@@ -182,7 +182,8 @@ UPROGS=\
 	_wc\
 	_zombie\
 	_rle\
-	_simple_arithmetic_test
+	_simple_arithmetic_test\
+	_mprotect_test\
 
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)

@@ -24,6 +24,7 @@ char* sbrk(int);
 int sleep(int);
 int uptime(void);
 int simple_arithmetic_syscall(int a, int b); //!!Change 2!!
+int mprotect(void *addr, int len, int prot); // change 2
 
 // ulib.c
 int stat(const char*, struct stat*);

@@ -6,6 +6,7 @@
 #include "memlayout.h"
 #include "mmu.h"
 #include "proc.h"
+#include "fcntl.h" // change 2
 
 int
 sys_fork(void)
@@ -106,4 +107,20 @@ sys_simple_arithmetic_syscall(void)
           a, b, a, b, result);
 
   return result;
+}
+// change 2
+int
+sys_mprotect(void)
+{
+  int addr, len, prot;
+
+  if(argint(0, &addr) < 0)
+    return -1;
+  if(argint(1, &len) < 0)
+    return -1;
+  if(argint(2, &prot) < 0)
+    return -1;
+
+  return protectuvm(myproc()->pgdir, (uint)addr,
+                    len, prot, myproc()->sz);
 }
