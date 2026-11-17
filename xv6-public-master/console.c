@@ -17,7 +17,7 @@
 
 static void consputc(int);
 
-//!!Change 3!!
+//!!Change 1!!
 static void consmove(int delta);
 
 static int panicked = 0;
@@ -132,7 +132,7 @@ panic(char *s)
 static ushort *crt = (ushort*)P2V(0xb8000);  // CGA memory
 
 
-//!!Change 12!!
+//!!Change 1!!
 static void
 cgaputc_color(int c, int color)
 {
@@ -175,7 +175,7 @@ cgaputc(int c)
 }
 
 
-//!!Change 13!!
+//!!Change 1!!
 static void
 consputc_color(int c, int selected)
 {
@@ -219,7 +219,7 @@ consputc(int c)
   consputc_color(c, 0);
 }
 
-//!!Change 4!!
+//!! 4!!
 // Move the terminal and VGA cursors without changing screen contents.
 static void consmove(int delta)
 {
@@ -259,8 +259,8 @@ static void consmove(int delta)
   outb(CRTPORT+1, pos);
 }
 
-//!!Change 2!!
-//!!Change 11!!
+//!!Change 1!!
+//!!Change 1!!
 #define INPUT_BUF 128
 struct {
   char buf[INPUT_BUF];
@@ -274,19 +274,19 @@ struct {
   int sel_mode;    // 0: inactive, 1: selecting, 2: selected
 } input;
 
-//!!Change 19!!
+//!!Change 1!!
 // Temporary clipboard for copy/paste operations.
 static char clipboard[INPUT_BUF];
 static uint clipboard_len;
 
 #define C(x)  ((x)-'@')  // Control-x
 
-//!!Change 5!!
+//!!Change 1!!
 #define KEY_LF 0xE4
 #define KEY_RT 0xE5
 
 
-//!!Change 14!!
+//!!Change 1!!
 // Redraw the current input line and highlight selected characters.
 static void
 redraw_input(void)
@@ -328,9 +328,9 @@ redraw_input(void)
 void
 consoleintr(int (*getc)(void))
 {
-  //!!Change 7!!
-  //!!Change 17!!
-  //!!Change 19!!
+  //!!Change 1!!
+  //!!Change 1!!
+  //!!Change 1!!
   int c, doprocdump = 0, i, n;
   uint start, end;
   uint paste_len, remove_len;
@@ -340,8 +340,8 @@ consoleintr(int (*getc)(void))
   while((c = getc()) >= 0){
     switch(c){
 
-    //!!Change 6!!
-    //!!Change 16!!
+    //!!Change 1!!
+    //!!Change 1!!
     case KEY_LF:
       if(input.c > input.w){
         input.c--;
@@ -390,7 +390,7 @@ consoleintr(int (*getc)(void))
       }
       break;
 
-    //!!Change 15!!
+    //!!Change 1!!
     case C('I'):  // Start or finish selection.
       if(input.sel_mode == 0 || input.sel_mode == 2){
         input.sel_start = input.c;
@@ -405,7 +405,7 @@ consoleintr(int (*getc)(void))
       redraw_input();
       break;
 
-    //!!Change 19!!
+    //!!Change 1!!
     // Copy selected text into clipboard.
     case C('C'):
 
@@ -432,7 +432,7 @@ consoleintr(int (*getc)(void))
       break;
 
     
-    //!!Change 19!!
+    //!!Change 1!!
     // Paste clipboard contents at cursor or replace selection.
     case C('V'):
 
@@ -531,7 +531,7 @@ consoleintr(int (*getc)(void))
       doprocdump = 1;
       break;
 
-      //!!Change 8!!
+      //!!Change 1!!
     case C('U'):  // Kill current input line.
       n = input.e - input.w;
       consmove((int)input.w - (int)input.c);
@@ -542,14 +542,14 @@ consoleintr(int (*getc)(void))
       consmove(-n);
       input.e = input.w;
       input.c = input.w;
-      //!!Change 17!!
+      //!!Change 1!!
       input.sel_start = input.c;
       input.sel_end = input.c;
       input.sel_mode = 0;
       break;
 
-      //!!Change 9!!
-      //!!Change 17!!
+      //!!Change 1!!
+      //!!Change 1!!
     case C('H'): case '\x7f':  // Backspace
 
       // Use the selected range when selection has been completed.
@@ -613,7 +613,7 @@ consoleintr(int (*getc)(void))
 
       break;
 
-      //!!Change 10!!
+      //!!Change 1!!
     default:
       if(c != 0 && input.e-input.r < INPUT_BUF){
         c = (c == '\r') ? '\n' : c;
@@ -621,7 +621,7 @@ consoleintr(int (*getc)(void))
         // Enter and Ctrl+D are always handled at the end.
         if(c == '\n' || c == C('D')){
 
-            //!!Change 17!!
+            //!!Change 1!!
             // A submitted line must not carry a selection into the next line.
           if(input.sel_mode != 0){
             input.sel_start = input.c;
@@ -640,7 +640,7 @@ consoleintr(int (*getc)(void))
           input.c = input.e;
         }
         else {
-          //!!Change 18!!
+          //!!Change 1!!
           uint old_e;
           int replace_selection;
 
@@ -726,7 +726,7 @@ consoleintr(int (*getc)(void))
             input.c = input.e;
           }
 
-          //!!Change 17!!
+          //!!Change 1!!
           // Clear any remaining selection before committing the input line.
           if(input.sel_mode != 0){
             input.sel_start = input.c;

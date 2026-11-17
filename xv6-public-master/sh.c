@@ -14,13 +14,13 @@
 #define MAXARGS 10
 
 
-//!!Change 20!!
+//!!Change 1!!
 #define MAX_ALIAS 10
 #define MAX_ALIAS_NAME 100
 #define MAX_ALIAS_CMD 100
 
 
-//!!Change 21!!
+//!!Change 1!!
 #define HISTORY_SIZE 10
 #define HISTORY_CMD_LEN 100
 
@@ -33,7 +33,7 @@ static struct history_entry history_entries[HISTORY_SIZE];
 static int history_count = 0;
 static int history_next_number = 1;
 
-//!!Change 22!!
+//!!Change 1!!
 static int history_next_slot = 0;
 
 
@@ -86,11 +86,11 @@ int fork1(void);  // Fork but panics on failure.
 void panic(char*);
 struct cmd *parsecmd(char*);
 
-//!!Change 23!!
+//!!Change 1!!
 static int is_history_command(char *line);
 
 
-//!!Change 20!!
+//!!Change 1!!
 static int expand_alias(char *line, char *dst, int dst_size);
 
 
@@ -183,7 +183,7 @@ getcmd(char *buf, int nbuf)
 }
 
 
-//!!Change 23!!
+//!!Change 1!!
 // Add a command to the history ring buffer.
 static void
 add_history(char *command)
@@ -292,7 +292,7 @@ is_history_command(char *line)
 }
 
 
-//!!Change 24!!
+//!!Change 1!!
 // Expand !!, !number, and !prefix.
 // Return values:
 //  1: command was expanded
@@ -452,7 +452,7 @@ expand_history(char *line, char *dst, int dst_size)
 }
 
 
-//!!Change 20!!
+//!!Change 1!!
 // Define or update an alias.
 // Return 1 if the input was an alias definition.
 static int
@@ -581,7 +581,7 @@ set_alias(char *line)
 }
 
 
-//!!Change 20!!
+//!!Change 1!!
 // Expand only the first command word.
 // Recursive alias expansion is not performed.
 static int
@@ -661,14 +661,14 @@ expand_alias(char *line, char *dst, int dst_size)
 }
 
 
-//!!Change 25!!
+//!!Change 1!!
 int
 main(void)
 {
   static char buf[100];
   static char history_expanded[100];
 
-  //!!Change 20!!
+  //!!Change 1!!
   static char expanded[100];
 
   int fd, history_result, command_len;
@@ -682,7 +682,7 @@ main(void)
   }
 
   // Read and run input commands.
-  //!!Change 20!!
+  //!!Change 1!!
   while(getcmd(buf, sizeof(buf)) >= 0){
 
     // Apply history expansion before alias expansion.

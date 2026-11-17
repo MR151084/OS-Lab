@@ -3,7 +3,7 @@
 #include "user.h"
 #include "fcntl.h"
 
-//!!Change 26!!
+//!!Change 1!!
 // Write all requested bytes to a file descriptor.
 static int
 write_all(int fd, char *buf, int n)
@@ -25,7 +25,7 @@ write_all(int fd, char *buf, int n)
     return 0;
 }
 
-//!!Change 26!!
+//!!Change 1!!
 // Write one run in character,count; format.
 static int
 write_run(int fd, char ch, int count)
@@ -52,7 +52,7 @@ write_run(int fd, char ch, int count)
     return write_all(fd, record, len);
 }
 
-//!!Change 26!!
+//!!Change 1!!
 // Encode consecutive equal characters.
 static int
 compress(int in_fd, int out_fd)
@@ -102,7 +102,7 @@ compress(int in_fd, int out_fd)
     return 0;
 }
 
-//!!Change 26!!
+//!!Change 1!!
 // Decode character,count; records.
 static int
 decompress(int in_fd, int out_fd)
@@ -181,7 +181,7 @@ decompress(int in_fd, int out_fd)
 
     return 0;
 }
-//!!Change 26!!
+//!!Change 1!!
 int main(int argc, char *argv[])
 {
     int in_fd, out_fd, rc, encode;
