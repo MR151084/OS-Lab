@@ -20,3 +20,6 @@
 #define SYS_link   19
 #define SYS_mkdir  20
 #define SYS_close  21
+
+//!!Change 2!!
+#define SYS_simple_arithmetic_syscall 22

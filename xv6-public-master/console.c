@@ -260,7 +260,6 @@ static void consmove(int delta)
 }
 
 //!!Change 1!!
-//!!Change 1!!
 #define INPUT_BUF 128
 struct {
   char buf[INPUT_BUF];
@@ -329,8 +328,6 @@ void
 consoleintr(int (*getc)(void))
 {
   //!!Change 1!!
-  //!!Change 1!!
-  //!!Change 1!!
   int c, doprocdump = 0, i, n;
   uint start, end;
   uint paste_len, remove_len;
@@ -340,7 +337,6 @@ consoleintr(int (*getc)(void))
   while((c = getc()) >= 0){
     switch(c){
 
-    //!!Change 1!!
     //!!Change 1!!
     case KEY_LF:
       if(input.c > input.w){
@@ -548,7 +544,7 @@ consoleintr(int (*getc)(void))
       input.sel_mode = 0;
       break;
 
-      //!!Change 1!!
+   
       //!!Change 1!!
     case C('H'): case '\x7f':  // Backspace
 

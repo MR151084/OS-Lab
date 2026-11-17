@@ -89,3 +89,21 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+//!!Change 2!!
+int
+sys_simple_arithmetic_syscall(void)
+{
+  struct proc *p = myproc();
+  int a, b;
+
+  a = p->tf->ebx;
+  b = p->tf->ecx;
+
+  int result = (a + b) * (a - b);
+
+  cprintf("Calc: (%d+%d)*(%d-%d) = %d\n",
+          a, b, a, b, result);
+
+  return result;
+}
