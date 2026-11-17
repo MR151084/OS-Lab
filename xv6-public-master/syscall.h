@@ -25,3 +25,6 @@
 #define SYS_simple_arithmetic_syscall 22
 // change 2
 #define SYS_mprotect 23
+
+//!!Change 2!!
+#define SYS_get_ancestors 25

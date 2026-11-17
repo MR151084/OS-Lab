@@ -496,6 +496,111 @@ kill(int pid)
   return -1;
 }
 
+
+//!!Change 2!!
+// Print the ancestry chain of a process.
+// Return 0 on success, -1 if the process or its ancestry is invalid.
+int
+get_ancestors(int pid)
+{
+  struct proc *p, *parent;
+  int ancestors[NPROC];
+  int count, i, found;
+
+  count = 0;
+  found = 0;
+
+  acquire(&ptable.lock);
+
+  // Find the process with the given pid.
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->pid == pid &&
+       p->state != UNUSED &&
+       p->state != EMBRYO)
+      break;
+  }
+
+  if(p == &ptable.proc[NPROC])
+    goto unlock;
+
+  // Special case: init has no ancestors.
+  if(p->pid == 1){
+    ancestors[count++] = 1;
+    found = 1;
+    goto unlock;
+  }
+
+  // Traverse the parent chain.
+  while(count < NPROC){
+
+    // Detect cycles.
+    for(i = 0; i < count; i++){
+      if(ancestors[i] == p->pid)
+        goto unlock;
+    }
+
+    // Save current process pid.
+    ancestors[count++] = p->pid;
+
+    // Stop when init is reached.
+    if(p->pid == 1){
+      found = 1;
+      break;
+    }
+
+    // Find the parent in the process table.
+    for(parent = ptable.proc;
+        parent < &ptable.proc[NPROC];
+        parent++){
+      if(parent == p->parent)
+        break;
+    }
+
+    // Validate the parent.
+    if(parent == &ptable.proc[NPROC] ||
+       parent->state == UNUSED ||
+       parent->state == EMBRYO)
+      goto unlock;
+
+    p = parent;
+  }
+
+unlock:
+  release(&ptable.lock);
+
+  if(!found)
+    return -1;
+
+  // Print the special case of init.
+  if(count == 1 && ancestors[0] == 1){
+    cprintf("PID 1 (init) has no ancestors\n");
+    return 0;
+  }
+
+  // Print the ancestry chain.
+  for(i = 0; i < count; i++){
+
+    if(i > 0)
+      cprintf(" -> ");
+
+    if(ancestors[i] == 1)
+      cprintf("Init %d", ancestors[i]);
+    else if(i == 0)
+      cprintf("PID %d", ancestors[i]);
+    else if(i == 1)
+      cprintf("Parent %d", ancestors[i]);
+    else if(i == 2)
+      cprintf("Grandparent %d", ancestors[i]);
+    else
+      cprintf("Ancestor %d", ancestors[i]);
+  }
+
+  cprintf("\n");
+
+  return 0;
+}
+
+
 //PAGEBREAK: 36
 // Print a process listing to console.  For debugging.
 // Runs when user types ^P on console.

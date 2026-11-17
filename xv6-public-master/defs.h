@@ -120,6 +120,7 @@ void            userinit(void);
 int             wait(void);
 void            wakeup(void*);
 void            yield(void);
+int             get_ancestors(int); //!!Change 2!!
 
 // swtch.S
 void            swtch(struct context**, struct context*);

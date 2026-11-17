@@ -30,7 +30,8 @@ SYSCALL(sbrk)
 SYSCALL(sleep)
 SYSCALL(uptime)
 
-SYSCALL(mprotect) 
+SYSCALL(mprotect)
+SYSCALL(get_ancestors) 
 
 .globl simple_arithmetic_syscall
 simple_arithmetic_syscall:
