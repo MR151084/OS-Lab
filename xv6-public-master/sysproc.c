@@ -26,6 +26,17 @@ sys_wait(void)
 {
   return wait();
 }
+// change 2p
+int
+sys_waitpid(void)
+{
+  int pid;
+
+  if(argint(0, &pid) < 0)
+    return -1;
+
+  return waitpid(pid);
+}
 
 int
 sys_kill(void)

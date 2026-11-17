@@ -184,6 +184,7 @@ UPROGS=\
 	_rle\
 	_simple_arithmetic_test\
 	_mprotect_test\
+	_waitpid_test\
 
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)

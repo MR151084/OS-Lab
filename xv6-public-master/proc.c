@@ -269,24 +269,34 @@ exit(void)
 
 // Wait for a child process to exit and return its pid.
 // Return -1 if this process has no children.
+//change 2p
 int
-wait(void)
+waitpid(int pid)
 {
   struct proc *p;
-  int havekids, pid;
+  //change 2p
+  int havekids, childpid;
   struct proc *curproc = myproc();
-  
+  //change 2p
+  if(pid == 0 || pid < -1)
+  {
+    return -1;
+  }
   acquire(&ptable.lock);
+
   for(;;){
     // Scan through table looking for exited children.
     havekids = 0;
     for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
-      if(p->parent != curproc)
+      //change 2p
+      if(p->parent != curproc || (pid != -1 && p->pid != pid))
         continue;
+
       havekids = 1;
       if(p->state == ZOMBIE){
         // Found one.
-        pid = p->pid;
+        //change 2p
+        childpid = p->pid;
         kfree(p->kstack);
         p->kstack = 0;
         freevm(p->pgdir);
@@ -296,7 +306,8 @@ wait(void)
         p->killed = 0;
         p->state = UNUSED;
         release(&ptable.lock);
-        return pid;
+        // change 2p
+        return childpid;
       }
     }
 
@@ -309,6 +320,12 @@ wait(void)
     // Wait for children to exit.  (See wakeup1 call in proc_exit.)
     sleep(curproc, &ptable.lock);  //DOC: wait-sleep
   }
+}
+// change 2p
+int
+wait(void)
+{
+  return waitpid(-1);
 }
 
 //PAGEBREAK: 42

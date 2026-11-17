@@ -101,6 +101,7 @@ extern int sys_sbrk(void);
 extern int sys_sleep(void);
 extern int sys_unlink(void);
 extern int sys_wait(void);
+extern int sys_waitpid(void); //change 2p
 extern int sys_write(void);
 extern int sys_uptime(void);
 extern int sys_simple_arithmetic_syscall(void); //!!Change 2!!
@@ -130,6 +131,7 @@ static int (*syscalls[])(void) = {
 [SYS_close]   sys_close,
 [SYS_simple_arithmetic_syscall] sys_simple_arithmetic_syscall,//!!Change 2!!
 [SYS_mprotect] sys_mprotect, // change 2
+[SYS_waitpid] sys_waitpid, // change 2p
 };
 
 void

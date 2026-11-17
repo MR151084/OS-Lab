@@ -32,6 +32,8 @@ SYSCALL(uptime)
 
 SYSCALL(mprotect) 
 
+SYSCALL(waitpid) 
+
 .globl simple_arithmetic_syscall
 simple_arithmetic_syscall:
   pushl %ebx
