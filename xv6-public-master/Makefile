@@ -187,7 +187,8 @@ UPROGS=\
 	_waitpid_test\
 	_ancestors_test\
 	_symlink_test\
-
+	_bonus_test\
+	
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)
 
