@@ -30,3 +30,5 @@
 
 //!!Change 2!!
 #define SYS_get_ancestors 25
+// change 2p
+#define SYS_symlink 26

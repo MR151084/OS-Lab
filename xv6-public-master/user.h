@@ -27,6 +27,7 @@ int uptime(void);
 int simple_arithmetic_syscall(int a, int b); //!!Change 2!!
 int mprotect(void *addr, int len, int prot); // change 2
 int get_ancestors(int pid); //!!Change 2!!
+int symlink(const char*, const char*); // change 2p
 
 // ulib.c
 int stat(const char*, struct stat*);

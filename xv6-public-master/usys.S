@@ -32,7 +32,7 @@ SYSCALL(uptime)
 
 SYSCALL(mprotect)
 SYSCALL(get_ancestors) 
-
+SYSCALL(symlink)
 SYSCALL(waitpid) 
 
 .globl simple_arithmetic_syscall

@@ -74,7 +74,7 @@ balloc(uint dev)
     }
     brelse(bp);
   }
-  panic("balloc: out of blocks");
+  return 0; // change 2p
 }
 
 // Free a disk block.
@@ -210,7 +210,7 @@ ialloc(uint dev, short type)
     }
     brelse(bp);
   }
-  panic("ialloc: no inodes");
+  return 0; //change 2p
 }
 
 // Copy a modified in-memory inode to disk.
@@ -386,10 +386,20 @@ bmap(struct inode *ip, uint bn)
     // Load indirect block, allocating if necessary.
     if((addr = ip->addrs[NDIRECT]) == 0)
       ip->addrs[NDIRECT] = addr = balloc(ip->dev);
+    if(addr == 0) //change 2p
+      return 0;
     bp = bread(ip->dev, addr);
     a = (uint*)bp->data;
     if((addr = a[bn]) == 0){
-      a[bn] = addr = balloc(ip->dev);
+      // cahnge 2p
+      addr = balloc(ip->dev);
+
+      if(addr == 0){
+        brelse(bp);
+        return 0;
+      }
+
+      a[bn] = addr;
       log_write(bp);
     }
     brelse(bp);
@@ -481,7 +491,7 @@ readi(struct inode *ip, char *dst, uint off, uint n)
 int
 writei(struct inode *ip, char *src, uint off, uint n)
 {
-  uint tot, m;
+  uint tot, m, addr; //change 2p
   struct buf *bp;
 
   if(ip->type == T_DEV){
@@ -496,7 +506,12 @@ writei(struct inode *ip, char *src, uint off, uint n)
     return -1;
 
   for(tot=0; tot<n; tot+=m, off+=m, src+=m){
-    bp = bread(ip->dev, bmap(ip, off/BSIZE));
+    //change 2p
+    addr = bmap(ip, off/BSIZE);
+    if(addr == 0)
+      return -1;
+
+    bp = bread(ip->dev, addr);
     m = min(n - tot, BSIZE - off%BSIZE);
     memmove(bp->data + off%BSIZE, src, m);
     log_write(bp);
@@ -572,7 +587,7 @@ dirlink(struct inode *dp, char *name, uint inum)
   strncpy(de.name, name, DIRSIZ);
   de.inum = inum;
   if(writei(dp, (char*)&de, off, sizeof(de)) != sizeof(de))
-    panic("dirlink");
+    return -1; // change 2p
 
   return 0;
 }
@@ -622,31 +637,94 @@ skipelem(char *path, char *name)
 // path element into name, which must have room for DIRSIZ bytes.
 // Must be called inside a transaction since it calls iput().
 static struct inode*
-namex(char *path, int nameiparent, char *name)
+namex(char *path, int nameiparent, char *name, int follow_final) //change 2p
 {
   struct inode *ip, *next;
+  //change 2p
+  char current[SYMLINK_PATH], combined[SYMLINK_PATH];
+  char target[SYMLINK_MAX];
+  char *rest;
+  int depth = 0, n, m;
 
-  if(*path == '/')
+  if(strlen(path) >= sizeof(current))
+    return 0;
+  
+  safestrcpy(current, path, sizeof(current));
+  
+  if(path[0] == '/')
     ip = iget(ROOTDEV, ROOTINO);
   else
     ip = idup(myproc()->cwd);
 
-  while((path = skipelem(path, name)) != 0){
+  // change 2p
+  rest = current;
+  while((rest = skipelem(rest, name)) != 0){
     ilock(ip);
     if(ip->type != T_DIR){
       iunlockput(ip);
       return 0;
     }
-    if(nameiparent && *path == '\0'){
-      // Stop one level early.
+    if(nameiparent && *rest == 0){
       iunlock(ip);
       return ip;
     }
-    if((next = dirlookup(ip, name, 0)) == 0){
-      iunlockput(ip);
+    next = dirlookup(ip, name, 0);
+    iunlock(ip);
+
+    if(next == 0){
+      iput(ip);
       return 0;
     }
-    iunlockput(ip);
+
+    ilock(next);
+    
+    if(next->type == T_SYMLINK && (*rest != 0 || follow_final)){
+      if(++depth > SYMLINK_DEPTH || next->size == 0 ||
+         next->size > sizeof(target)){
+        iunlockput(next);
+        iput(ip);
+        return 0;
+      }
+      
+      n = next->size;
+
+      if(readi(next, target, 0, n) != n || target[n-1] != 0){
+        iunlockput(next);
+        iput(ip);
+        return 0;
+      }
+
+      iunlockput(next);
+
+      m = strlen(target);
+      n = strlen(rest);
+
+      if(m + (n ? 1 : 0) + n >= sizeof(combined)){
+        iput(ip);
+        return 0;
+      }
+
+      memmove(combined, target, m);
+
+      if(n){
+        combined[m] = '/';
+        memmove(combined + m + 1, rest, n + 1);
+      } else {
+        combined[m] = 0;
+      }
+
+      safestrcpy(current, combined, sizeof(current));
+      rest = current;
+
+      if(current[0] == '/'){
+        iput(ip);
+        ip = iget(ROOTDEV, ROOTINO);
+      }
+
+      continue;
+    }
+    iunlock(next);
+    iput(ip);
     ip = next;
   }
   if(nameiparent){
@@ -660,11 +738,18 @@ struct inode*
 namei(char *path)
 {
   char name[DIRSIZ];
-  return namex(path, 0, name);
+  return namex(path, 0, name, 1); //change 2p
 }
 
 struct inode*
 nameiparent(char *path, char *name)
 {
-  return namex(path, 1, name);
+  return namex(path, 1, name, 0); //change 2p
+}
+//change 2p
+struct inode*
+namei_nofollow(char *path)
+{
+  char name[DIRSIZ];
+  return namex(path, 0, name, 0);
 }

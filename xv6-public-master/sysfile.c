@@ -257,9 +257,11 @@ create(char *path, short type, short major, short minor)
     return 0;
   }
 
-  if((ip = ialloc(dp->dev, type)) == 0)
-    panic("create: ialloc");
-
+  if((ip = ialloc(dp->dev, type)) == 0){
+    //change 2p
+    iunlockput(dp);
+    return 0;
+  }
   ilock(ip);
   ip->major = major;
   ip->minor = minor;
@@ -282,6 +284,72 @@ create(char *path, short type, short major, short minor)
   return ip;
 }
 
+// change 2p
+int
+sys_symlink(void)
+{
+  char *target, *path;
+  char name[DIRSIZ];
+  struct inode *ip, *dp;
+  int len;
+
+  if(argstr(0, &target) < 0 || argstr(1, &path) < 0)
+    return -1;
+
+  len = strlen(target);
+  if(len == 0 || len >= SYMLINK_MAX)
+    return -1;
+
+  begin_op();
+
+  if((dp = nameiparent(path, name)) == 0){
+    end_op();
+    return -1;
+  }
+
+  ilock(dp);
+
+  if((ip = dirlookup(dp, name, 0)) != 0){
+    iunlockput(dp);
+    iput(ip);
+    end_op();
+    return -1;
+  }
+
+  if((ip = ialloc(dp->dev, T_SYMLINK)) == 0){
+    iunlockput(dp);
+    end_op();
+    return -1;
+  }
+
+  ilock(ip);
+
+  if(writei(ip, target, 0, len + 1) != len + 1){
+    iunlockput(ip);
+    iunlockput(dp);
+    end_op();
+    return -1;
+  }
+
+  ip->nlink = 1;
+  iupdate(ip);
+
+  if(dirlink(dp, name, ip->inum) < 0){
+    ip->nlink = 0;
+    iupdate(ip);
+    iunlockput(ip);
+    iunlockput(dp);
+    end_op();
+    return -1;
+  }
+
+  iunlockput(ip);
+  iunlockput(dp);
+  end_op();
+
+  return 0;
+}
+
 int
 sys_open(void)
 {
@@ -293,6 +361,10 @@ sys_open(void)
   if(argstr(0, &path) < 0 || argint(1, &omode) < 0)
     return -1;
 
+  // change 2p
+  if((omode & O_CREATE) && (omode & O_NOFOLLOW))
+    return -1;
+
   begin_op();
 
   if(omode & O_CREATE){
@@ -302,12 +374,18 @@ sys_open(void)
       return -1;
     }
   } else {
-    if((ip = namei(path)) == 0){
+    if(omode & O_NOFOLLOW) // change 2p
+      ip = namei_nofollow(path);
+    else
+      ip = namei(path);
+
+    if(ip == 0){
       end_op();
       return -1;
     }
     ilock(ip);
-    if(ip->type == T_DIR && omode != O_RDONLY){
+    // change 2p
+    if(ip->type == T_DIR && (omode & (O_WRONLY | O_RDWR))){
       iunlockput(ip);
       end_op();
       return -1;
