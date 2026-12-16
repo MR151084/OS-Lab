@@ -1,3 +1,4 @@
+#include "sched.h"
 struct stat;
 struct rtcdate;
 
@@ -28,6 +29,14 @@ int simple_arithmetic_syscall(int a, int b); //!!Change 2!!
 int mprotect(void *addr, int len, int prot); // change 2
 int get_ancestors(int pid); //!!Change 2!!
 int symlink(const char*, const char*); // change 2p
+// m3
+// Scheduler system calls
+int setqueue(int pid, int queue);
+int setpriority(int pid, int priority);
+int setweight(int pid, int weight);
+int setgroup(int pid, int group_id);
+int settickets(int pid, int tickets);
+int getschedinfo(int pid, struct sched_info *info);
 
 // ulib.c
 int stat(const char*, struct stat*);

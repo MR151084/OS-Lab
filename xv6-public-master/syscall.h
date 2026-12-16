@@ -32,3 +32,11 @@
 #define SYS_get_ancestors 25
 // change 2p
 #define SYS_symlink 26
+// m3
+// Scheduler system calls
+#define SYS_setqueue    27
+#define SYS_setpriority 28
+#define SYS_setweight   29
+#define SYS_setgroup    30
+#define SYS_settickets  31
+#define SYS_getschedinfo 32

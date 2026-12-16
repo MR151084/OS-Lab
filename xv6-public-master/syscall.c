@@ -108,6 +108,14 @@ extern int sys_simple_arithmetic_syscall(void); //!!Change 2!!
 extern int sys_mprotect(void); //change 2
 extern int sys_get_ancestors(void); //!!Change 2!!
 extern int sys_symlink(void); // change 2p
+// m3
+extern int sys_setqueue(void);
+extern int sys_setpriority(void);
+extern int sys_setweight(void);
+extern int sys_setgroup(void);
+extern int sys_settickets(void);
+extern int sys_getschedinfo(void);
+// m3
 
 static int (*syscalls[])(void) = {
 [SYS_fork]    sys_fork,
@@ -136,6 +144,15 @@ static int (*syscalls[])(void) = {
 [SYS_waitpid] sys_waitpid, // change 2p
 [SYS_get_ancestors] sys_get_ancestors, //!!Change 2!!
 [SYS_symlink] sys_symlink, // change 2p
+
+[SYS_setqueue]    sys_setqueue,// m3
+[SYS_setpriority] sys_setpriority,
+[SYS_setweight]   sys_setweight,
+[SYS_setgroup]    sys_setgroup,
+[SYS_settickets]  sys_settickets,
+[SYS_getschedinfo] sys_getschedinfo,
+
+
 };
 
 void

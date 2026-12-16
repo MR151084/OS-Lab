@@ -35,6 +35,14 @@ SYSCALL(get_ancestors)
 SYSCALL(symlink)
 SYSCALL(waitpid) 
 
+SYSCALL(setqueue)
+SYSCALL(setpriority)
+SYSCALL(setweight)
+SYSCALL(setgroup)
+SYSCALL(settickets)
+SYSCALL(getschedinfo)
+
+
 .globl simple_arithmetic_syscall
 simple_arithmetic_syscall:
   pushl %ebx
