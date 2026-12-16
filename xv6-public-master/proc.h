@@ -49,6 +49,22 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+  // m3
+  // Scheduler information
+  int queue;
+  int priority;
+  int weight;
+  int group_id;
+  int tickets;
+
+  // Aging information
+  int queue_wait_ticks;
+  int continuous_wait_ticks;
+
+  // Temporary Priority Boost
+  int boost_active;
+  int boost_return_queue;
+  uint boost_order;
 };
 
 // Process memory is laid out contiguously, low addresses first:
