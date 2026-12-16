@@ -6,6 +6,7 @@
 #include "x86.h"
 #include "proc.h"
 #include "spinlock.h"
+#include "sched.h" // m3
 
 struct {
   struct spinlock lock;
@@ -88,6 +89,22 @@ allocproc(void)
 found:
   p->state = EMBRYO;
   p->pid = nextpid++;
+  // m3
+  // Initialize scheduler fields
+  p->queue = Q2;
+  p->priority = 0;
+  p->weight = 1;
+  p->group_id = 0;
+  p->tickets = 1;
+
+  // Initialize waiting counters
+  p->queue_wait_ticks = 0;
+  p->continuous_wait_ticks = 0;
+
+  // Initialize temporary priority boost
+  p->boost_active = 0;
+  p->boost_return_queue = Q2;
+  p->boost_order = 0;
 
   release(&ptable.lock);
 
@@ -202,6 +219,13 @@ fork(void)
 
   // Clear %eax so that fork returns 0 in the child.
   np->tf->eax = 0;
+  //m3
+  // Inherit scheduler configuration from parent
+  np->queue = curproc->queue;
+  np->priority = curproc->priority;
+  np->weight = curproc->weight;
+  np->group_id = curproc->group_id;
+  np->tickets = curproc->tickets;
 
   for(i = 0; i < NOFILE; i++)
     if(curproc->ofile[i])
@@ -263,6 +287,14 @@ exit(void)
 
   // Jump into the scheduler, never to return.
   curproc->state = ZOMBIE;
+  // m3
+  // Clear temporary scheduler state
+  curproc->boost_active = 0;
+  curproc->boost_return_queue = curproc->queue;
+  curproc->boost_order = 0;
+  curproc->queue_wait_ticks = 0;
+  curproc->continuous_wait_ticks = 0;
+  //
   sched();
   panic("zombie exit");
 }
@@ -455,6 +487,10 @@ sleep(void *chan, struct spinlock *lk)
   // Go to sleep.
   p->chan = chan;
   p->state = SLEEPING;
+  //m3
+  // Reset waiting counters when process sleeps
+  p->queue_wait_ticks = 0;
+  p->continuous_wait_ticks = 0;
 
   sched();
 
