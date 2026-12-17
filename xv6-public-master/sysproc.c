@@ -174,3 +174,42 @@ sys_setpriority(void)
 
   return proc_setpriority(pid, priority);
 }
+
+int
+sys_setgroup(void)
+{
+  int pid, group_id;
+
+  if(argint(0, &pid) < 0)
+    return -1;
+  if(argint(1, &group_id) < 0)
+    return -1;
+
+  return proc_setgroup(pid, group_id);
+}
+
+int
+sys_setweight(void)
+{
+  int pid, weight;
+
+  if(argint(0, &pid) < 0)
+    return -1;
+  if(argint(1, &weight) < 0)
+    return -1;
+
+  return proc_setweight(pid, weight);
+}
+
+int
+sys_settickets(void)
+{
+  int pid, tickets;
+
+  if(argint(0, &pid) < 0)
+    return -1;
+  if(argint(1, &tickets) < 0)
+    return -1;
+
+  return proc_settickets(pid, tickets);
+}

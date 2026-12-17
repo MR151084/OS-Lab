@@ -95,7 +95,7 @@ found:
   p->priority = 0;
   p->weight = 1;
   p->group_id = 0;
-  p->tickets = 1;
+  p->tickets = 10;
 
   // Initialize waiting counters
   p->queue_wait_ticks = 0;
@@ -716,6 +716,92 @@ proc_setpriority(int pid, int priority)
   release(&ptable.lock);
   return 0;
 }
+
+int
+proc_setgroup(int pid, int group_id)
+{
+  struct proc *p;
+
+  if(group_id < 0 || group_id > 7)
+    return -1;
+
+  acquire(&ptable.lock);
+
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->pid == pid &&
+       p->state != UNUSED &&
+       p->state != EMBRYO)
+      break;
+  }
+
+  if(p == &ptable.proc[NPROC]){
+    release(&ptable.lock);
+    return -1;
+  }
+
+  p->group_id = group_id;
+
+  release(&ptable.lock);
+  return 0;
+}
+
+int
+proc_setweight(int pid, int weight)
+{
+  struct proc *p;
+
+  if(weight <= 0)
+    return -1;
+
+  acquire(&ptable.lock);
+
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->pid == pid &&
+       p->state != UNUSED &&
+       p->state != EMBRYO)
+      break;
+  }
+
+  if(p == &ptable.proc[NPROC]){
+    release(&ptable.lock);
+    return -1;
+  }
+
+  p->weight = weight;
+
+  release(&ptable.lock);
+  return 0;
+}
+
+int
+proc_settickets(int pid, int tickets)
+{
+  struct proc *p;
+
+  if(tickets < 1 || tickets > 100)
+    return -1;
+
+  acquire(&ptable.lock);
+
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->pid == pid &&
+       p->state != UNUSED &&
+       p->state != EMBRYO)
+      break;
+  }
+
+  if(p == &ptable.proc[NPROC]){
+    release(&ptable.lock);
+    return -1;
+  }
+
+  p->tickets = tickets;
+
+  release(&ptable.lock);
+  return 0;
+}
+//m3
+
 //PAGEBREAK: 36
 // Print a process listing to console.  For debugging.
 // Runs when user types ^P on console.
