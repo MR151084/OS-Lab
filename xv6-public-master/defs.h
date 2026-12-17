@@ -133,6 +133,7 @@ int proc_setweight(int pid, int weight);
 int proc_setgroup(int pid, int group_id);
 int proc_settickets(int pid, int tickets);
 int proc_getschedinfo(int pid, uint addr);
+void scheduler_tick(void);
 
 // swtch.S
 void            swtch(struct context**, struct context*);

@@ -53,6 +53,9 @@ trap(struct trapframe *tf)
       ticks++;
       wakeup(&ticks);
       release(&tickslock);
+
+      // Update scheduler waiting statistics once per global tick. m3
+      scheduler_tick();
     }
     lapiceoi();
     break;

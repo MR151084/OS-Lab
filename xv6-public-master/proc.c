@@ -16,6 +16,7 @@ struct {
 static struct proc *initproc;
 
 int nextpid = 1;
+static uint next_boost_order = 0;
 extern void forkret(void);
 extern void trapret(void);
 
@@ -461,7 +462,49 @@ forkret(void)
 
   // Return to "caller", actually trapret (see allocproc).
 }
+//m3
+// Update scheduler waiting statistics on each timer tick.
+void
+scheduler_tick(void)
+{
+  struct proc *p;
 
+  acquire(&ptable.lock);
+
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->state != RUNNABLE)
+      continue;
+
+    // Count continuous waiting time.
+    if(p->continuous_wait_ticks < BOOST_THRESHOLD)
+      p->continuous_wait_ticks++;
+
+    // Apply aging.
+    if(p->queue > Q0){
+      p->queue_wait_ticks++;
+
+      if(p->queue_wait_ticks >= AGING_THRESHOLD){
+        p->queue--;
+        p->queue_wait_ticks = 0;
+      }
+    }
+    else{
+      p->queue_wait_ticks = 0;
+    }
+
+    // Activate temporary priority boost.
+    if(!p->boost_active &&
+       p->continuous_wait_ticks >= BOOST_THRESHOLD){
+
+      p->boost_active = 1;
+      p->boost_return_queue = p->queue;
+      p->boost_order = ++next_boost_order;
+      p->queue_wait_ticks = 0;
+    }
+  }
+
+  release(&ptable.lock);
+}
 // Atomically release lock and sleep on chan.
 // Reacquires lock when awakened.
 void
@@ -485,6 +528,17 @@ sleep(void *chan, struct spinlock *lk)
     acquire(&ptable.lock);  //DOC: sleeplock1
     release(lk);
   }
+  
+  //m3
+    // End temporary boost when the process sleeps.
+  if(p->boost_active){
+    p->boost_active = 0;
+    p->queue = p->boost_return_queue;
+    p->boost_return_queue = p->queue;
+    p->boost_order = 0;
+  }
+  //m3
+
   // Go to sleep.
   p->chan = chan;
   p->state = SLEEPING;
