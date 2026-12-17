@@ -7,6 +7,7 @@
 #include "mmu.h"
 #include "proc.h"
 #include "fcntl.h" // change 2
+#include "sched.h" //m3
 
 int
 sys_fork(void)
@@ -212,4 +213,19 @@ sys_settickets(void)
     return -1;
 
   return proc_settickets(pid, tickets);
+}
+
+int
+sys_getschedinfo(void)
+{
+  int pid;
+  struct sched_info *info;
+
+  if(argint(0, &pid) < 0)
+    return -1;
+
+  if(argptr(1, (void*)&info, sizeof(struct sched_info)) < 0)
+    return -1;
+
+  return proc_getschedinfo(pid, (uint)info);
 }

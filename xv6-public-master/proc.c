@@ -92,19 +92,17 @@ found:
   // m3
   // Initialize scheduler fields
   p->queue = Q2;
-  p->priority = 0;
+  p->priority = 5;
   p->weight = 1;
   p->group_id = 0;
   p->tickets = 10;
-
-  // Initialize waiting counters
   p->queue_wait_ticks = 0;
   p->continuous_wait_ticks = 0;
 
-  // Initialize temporary priority boost
   p->boost_active = 0;
   p->boost_return_queue = Q2;
   p->boost_order = 0;
+
 
   release(&ptable.lock);
 
@@ -141,6 +139,7 @@ userinit(void)
   extern char _binary_initcode_start[], _binary_initcode_size[];
 
   p = allocproc();
+  p->priority = 0;
   
   initproc = p;
   if((p->pgdir = setupkvm()) == 0)
@@ -285,8 +284,8 @@ exit(void)
     }
   }
 
-  // Jump into the scheduler, never to return.
-  curproc->state = ZOMBIE;
+
+
   // m3
   // Clear temporary scheduler state
   curproc->boost_active = 0;
@@ -294,6 +293,8 @@ exit(void)
   curproc->boost_order = 0;
   curproc->queue_wait_ticks = 0;
   curproc->continuous_wait_ticks = 0;
+  
+  curproc->state = ZOMBIE;
   //
   sched();
   panic("zombie exit");
@@ -750,8 +751,9 @@ proc_setweight(int pid, int weight)
 {
   struct proc *p;
 
-  if(weight <= 0)
+  if(weight < 1 || weight > 4){
     return -1;
+  }
 
   acquire(&ptable.lock);
 
@@ -798,6 +800,43 @@ proc_settickets(int pid, int tickets)
   p->tickets = tickets;
 
   release(&ptable.lock);
+  return 0;
+}
+
+int
+proc_getschedinfo(int pid, uint addr)
+{
+  struct proc *p;
+  struct proc *caller;
+  struct sched_info info;
+
+  caller = myproc();
+
+  acquire(&ptable.lock);
+
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->pid == pid &&
+       p->state != UNUSED &&
+       p->state != EMBRYO)
+      break;
+  }
+
+  if(p == &ptable.proc[NPROC]){
+    release(&ptable.lock);
+    return -1;
+  }
+
+  info.queue = p->queue;
+  info.priority = p->priority;
+  info.weight = p->weight;
+  info.group_id = p->group_id;
+  info.tickets = p->tickets;
+
+  release(&ptable.lock);
+
+  if(copyout(caller->pgdir, addr, (char*)&info, sizeof(info)) < 0)
+    return -1;
+
   return 0;
 }
 //m3
