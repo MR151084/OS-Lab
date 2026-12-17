@@ -147,3 +147,30 @@ sys_get_ancestors(void)
 
   return get_ancestors(pid);
 }
+//m3
+// Scheduler system calls
+int
+sys_setqueue(void)
+{
+  int pid, queue;
+
+  if(argint(0, &pid) < 0)
+    return -1;
+  if(argint(1, &queue) < 0)
+    return -1;
+
+  return proc_setqueue(pid, queue);
+}
+
+int
+sys_setpriority(void)
+{
+  int pid, priority;
+
+  if(argint(0, &pid) < 0)
+    return -1;
+  if(argint(1, &priority) < 0)
+    return -1;
+
+  return proc_setpriority(pid, priority);
+}

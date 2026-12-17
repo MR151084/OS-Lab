@@ -652,8 +652,70 @@ unlock:
 
   return 0;
 }
+//m3
+int
+proc_setqueue(int pid, int queue)
+{
+  struct proc *p;
 
+  if(queue < Q0 || queue > Q3)
+    return -1;
 
+  acquire(&ptable.lock);
+
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->pid == pid &&
+       p->state != UNUSED &&
+       p->state != EMBRYO)
+      break;
+  }
+
+  if(p == &ptable.proc[NPROC]){
+    release(&ptable.lock);
+    return -1;
+  }
+
+  if(p->boost_active){
+    release(&ptable.lock);
+    return -1;
+  }
+
+  if(p->queue != queue){
+    p->queue = queue;
+    p->queue_wait_ticks = 0;
+  }
+
+  release(&ptable.lock);
+  return 0;
+}
+
+int
+proc_setpriority(int pid, int priority)
+{
+  struct proc *p;
+
+  if(priority < 0 || priority > 9)
+    return -1;
+
+  acquire(&ptable.lock);
+
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    if(p->pid == pid &&
+       p->state != UNUSED &&
+       p->state != EMBRYO)
+      break;
+  }
+
+  if(p == &ptable.proc[NPROC]){
+    release(&ptable.lock);
+    return -1;
+  }
+
+  p->priority = priority;
+
+  release(&ptable.lock);
+  return 0;
+}
 //PAGEBREAK: 36
 // Print a process listing to console.  For debugging.
 // Runs when user types ^P on console.
