@@ -82,7 +82,7 @@ ifndef VICEOS_VERSION
 VICEOS_VERSION := 3
 endif
 
-
+CFLAGS += -DVICEOS_VERSION=$(VICEOS_VERSION)
 CFLAGS += $(shell $(CC) -fno-stack-protector -E -x c /dev/null >/dev/null 2>&1 && echo -fno-stack-protector)
 ASFLAGS = -m32 -gdwarf-2 -Wa,-divide
 # FreeBSD ld wants ``elf_i386_fbsd''
