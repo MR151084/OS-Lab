@@ -77,6 +77,12 @@ LD = $(TOOLPREFIX)ld
 OBJCOPY = $(TOOLPREFIX)objcopy
 OBJDUMP = $(TOOLPREFIX)objdump
 CFLAGS = -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -Wno-error=infinite-recursion -Wno-error=array-bounds -fno-omit-frame-pointer
+
+ifndef VICEOS_VERSION
+VICEOS_VERSION := 3
+endif
+
+
 CFLAGS += $(shell $(CC) -fno-stack-protector -E -x c /dev/null >/dev/null 2>&1 && echo -fno-stack-protector)
 ASFLAGS = -m32 -gdwarf-2 -Wa,-divide
 # FreeBSD ld wants ``elf_i386_fbsd''
@@ -195,6 +201,9 @@ UPROGS=\
 	_q1_test\
 	_strict_test\
 	_strict_order_test\
+	_aging_version_test\
+	_boost_test\
+	_boost_hierarchy_test\
 	
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)

@@ -777,49 +777,49 @@ scheduler_tick(void)
     if(p->state != RUNNABLE)
       continue;
 
-    // Already boosted processes are excluded from Aging.
-    if(p->boost_active)
-      continue;
+    #if VICEOS_BOOST_ENABLED
+        // A boosted process is excluded from Aging
+        // and does not accumulate waiting time during Boost.
+        if(p->boost_active)
+          continue;
+    #endif
 
-    // Count continuous waiting time.
-    if(p->continuous_wait_ticks < BOOST_THRESHOLD)
-      p->continuous_wait_ticks++;
+        // Count both waiting times for every RUNNABLE tick.
+        p->continuous_wait_ticks++;
+        p->queue_wait_ticks++;
 
-    // Boost takes precedence over Aging.
-    if(p->continuous_wait_ticks >= BOOST_THRESHOLD){
+    #if VICEOS_BOOST_ENABLED
+        // Boost takes precedence over Aging.
+        if(p->continuous_wait_ticks >= BOOST_THRESHOLD){
 
-      p->boost_active = 1;
-      p->boost_return_queue = p->queue;
+          p->boost_active = 1;
+          p->boost_return_queue = p->queue;
 
-      // Temporarily move the process to Q0.
-      p->queue = Q0;
+          // Temporarily move the process to Q0.
+          p->queue = Q0;
 
-      // All processes boosted in the same tick have
-      // the same boost_order; PID breaks ties.
-      p->boost_order = ticks;
+          // PID breaks ties between processes boosted
+          // during the same tick.
+          p->boost_order = ticks;
 
-      p->queue_wait_ticks = 0;
+          p->queue_wait_ticks = 0;
 
-      continue;
-    }
+          continue;
+        }
+    #endif
 
-    // Apply Aging only when Boost is not activated.
-    if(p->queue > Q0){
+    #if VICEOS_AGING_ENABLED
+        // Promote the process by one queue level.
+        if(p->queue > Q0 &&
+          p->queue_wait_ticks >= AGING_THRESHOLD){
 
-      p->queue_wait_ticks++;
+          p->queue--;
+          p->queue_wait_ticks = 0;
 
-      if(p->queue_wait_ticks >= AGING_THRESHOLD){
-
-        p->queue--;
-        p->queue_wait_ticks = 0;
-
-        // Join the end of the destination queue.
-        refresh_ready_order(p);
-      }
-    }
-    else{
-      p->queue_wait_ticks = 0;
-    }
+          // Join the end of the destination queue.
+          refresh_ready_order(p);
+        }
+    #endif
   }
 
   release(&ptable.lock);

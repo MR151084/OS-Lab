@@ -10,6 +10,32 @@
 #define NQUEUE 4
 
 //!!Change 3!!
+#ifndef VICEOS_VERSION
+#define VICEOS_VERSION 3
+#endif
+
+#if VICEOS_VERSION == 1
+
+#define VICEOS_AGING_ENABLED 0
+#define VICEOS_BOOST_ENABLED 0
+
+#elif VICEOS_VERSION == 2
+
+#define VICEOS_AGING_ENABLED 1
+#define VICEOS_BOOST_ENABLED 0
+
+#elif VICEOS_VERSION == 3
+
+#define VICEOS_AGING_ENABLED 1
+#define VICEOS_BOOST_ENABLED 1
+
+#else
+
+#error "VICEOS_VERSION must be 1, 2, or 3"
+
+#endif
+
+//!!Change 3!!
 #define Q0_QUANTUM_TICKS 1
 #define Q1_BASE_QUANTUM_TICKS 2
 #define Q2_QUANTUM_TICKS 1
