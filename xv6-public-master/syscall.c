@@ -117,6 +117,9 @@ extern int sys_settickets(void);
 extern int sys_getschedinfo(void);
 // m3
 
+// change 3p
+extern int sys_getschedtrace(void);
+
 static int (*syscalls[])(void) = {
 [SYS_fork]    sys_fork,
 [SYS_exit]    sys_exit,
@@ -151,7 +154,7 @@ static int (*syscalls[])(void) = {
 [SYS_setgroup]    sys_setgroup,
 [SYS_settickets]  sys_settickets,
 [SYS_getschedinfo] sys_getschedinfo,
-
+[SYS_getschedtrace] sys_getschedtrace, // change 3p
 
 };
 

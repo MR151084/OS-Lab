@@ -37,6 +37,7 @@ int setweight(int pid, int weight);
 int setgroup(int pid, int group_id);
 int settickets(int pid, int tickets);
 int getschedinfo(int pid, struct sched_info *info);
+int getschedtrace(struct sched_event *events, int max_events);// change 3p
 
 // ulib.c
 int stat(const char*, struct stat*);

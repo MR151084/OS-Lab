@@ -207,6 +207,7 @@ UPROGS=\
 	_boost_hierarchy_test\
 	_q0_starvation_test\
 	_inter_queue_starvation_test\
+	_schedtrace\
 	
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)

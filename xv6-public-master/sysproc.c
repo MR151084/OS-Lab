@@ -229,3 +229,35 @@ sys_getschedinfo(void)
 
   return proc_getschedinfo(pid, (uint)info);
 }
+
+// change 3p
+int sys_getschedtrace(void)
+{
+  char *events;
+  int max_events;
+  int size;
+  struct proc *p = myproc();
+  if(argint(1, &max_events) < 0)
+    return -1;
+
+  if(max_events < 0)
+    return -1;
+
+  if(max_events == 0)
+    return 0;
+
+  if(max_events > SCHED_TRACE_CAPACITY)
+    max_events = SCHED_TRACE_CAPACITY;
+
+  size = max_events * sizeof(struct sched_event);
+  if(argptr(0, &events, size) < 0)
+    return -1;
+
+  if(events == 0)
+    return -1;
+
+  if(userbuf_writable(p->pgdir, (uint)events, size, p->sz) < 0)
+    return -1;
+
+  return schedlog_read(p->pgdir, (uint)events, max_events);
+}

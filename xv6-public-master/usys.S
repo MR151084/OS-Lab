@@ -42,6 +42,7 @@ SYSCALL(setgroup)
 SYSCALL(settickets)
 SYSCALL(getschedinfo)
 
+SYSCALL(getschedtrace)
 
 .globl simple_arithmetic_syscall
 simple_arithmetic_syscall:

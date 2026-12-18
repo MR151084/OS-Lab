@@ -40,3 +40,5 @@
 #define SYS_setgroup    30
 #define SYS_settickets  31
 #define SYS_getschedinfo 32
+// change 3p
+#define SYS_getschedtrace 33
