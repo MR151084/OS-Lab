@@ -476,27 +476,32 @@ scheduler_tick(void)
       continue;
 
     // Count continuous waiting time.
-    if(p->continuous_wait_ticks < BOOST_THRESHOLD)
+    if(!p->boost_active &&
+       p->continuous_wait_ticks < BOOST_THRESHOLD){
       p->continuous_wait_ticks++;
+    }
 
-    // Activate temporary priority boost.
+    // Apply aging only to processes without an active boost.
+    if(!p->boost_active){
+      if(p->queue > Q0){
+        p->queue_wait_ticks++;
+
+        if(p->queue_wait_ticks >= AGING_THRESHOLD){
+          p->queue--;
+          p->queue_wait_ticks = 0;
+        }
+      }
+      else{
+        p->queue_wait_ticks = 0;
+      }
+    }
+
+    // Activate temporary priority boost after aging.
     if(!p->boost_active &&
        p->continuous_wait_ticks >= BOOST_THRESHOLD){
       p->boost_active = 1;
       p->boost_return_queue = p->queue;
       p->boost_order = next_boost_order++;
-    }
-
-    // Apply aging.
-    if(p->queue > Q0){
-      p->queue_wait_ticks++;
-
-      if(p->queue_wait_ticks >= AGING_THRESHOLD){
-        p->queue--;
-        p->queue_wait_ticks = 0;
-      }
-    }
-    else{
       p->queue_wait_ticks = 0;
     }
   }
