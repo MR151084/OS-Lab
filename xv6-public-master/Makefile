@@ -190,6 +190,8 @@ UPROGS=\
 	_bonus_test\
 	_getpid_test\
 	_sched_test\
+	_q0_test\
+	_q0_rr_test\
 	
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)

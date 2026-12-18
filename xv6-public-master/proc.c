@@ -35,10 +35,20 @@ pinit(void)
 //!!Change 3!!
 // Add a process to the ready queue with a new scheduling order.
 // Caller must hold ptable.lock.
+// Assign a new position in the scheduling order.
+// Caller must hold ptable.lock.
+static void
+refresh_ready_order(struct proc *p)
+{
+  p->sched.ready_order = ++next_ready_order;
+}
+
+// Add a process to the ready queue.
+// Caller must hold ptable.lock.
 static void
 enqueue_runnable(struct proc *p)
 {
-  p->sched.ready_order = ++next_ready_order;
+  refresh_ready_order(p);
   p->state = RUNNABLE;
 }
 
@@ -879,15 +889,22 @@ proc_setqueue(int pid, int queue)
     return -1;
   }
 
+  //!!Change 3!!
   if(p->queue != queue){
     p->queue = queue;
     p->queue_wait_ticks = 0;
+
+    // A runnable process entering another queue
+    // must join the end of that queue's scheduling order.
+    if(p->state == RUNNABLE)
+      refresh_ready_order(p);
   }
 
   release(&ptable.lock);
   return 0;
 }
 
+//!!Change 3!!
 int
 proc_setpriority(int pid, int priority)
 {
@@ -910,7 +927,14 @@ proc_setpriority(int pid, int priority)
     return -1;
   }
 
-  p->priority = priority;
+  if(p->priority != priority){
+    p->priority = priority;
+
+    // A runnable process changing priority in Q0
+    // joins the end of its new priority group.
+    if(p->queue == Q0 && p->state == RUNNABLE)
+      refresh_ready_order(p);
+  }
 
   release(&ptable.lock);
   return 0;
