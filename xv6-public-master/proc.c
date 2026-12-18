@@ -19,6 +19,7 @@ int nextpid = 1;
 
 //!!Change 3!!
 static uint next_ready_order = 0;
+static int next_q2_group = 0;// change 3p
 
 extern void forkret(void);
 extern void trapret(void);
@@ -479,6 +480,44 @@ pick_next_boost(void)
   return best;
 }
 
+// change 3p
+// Select a runnable Q2 process using group round robin.
+// Caller must hold ptable.lock.
+static struct proc*
+pick_next_q2(void)
+{
+  struct proc *p;
+  struct proc *best;
+  int offset;
+  int group;
+  // Visit groups in round-robin order.
+  for(offset = 0; offset < 8; offset++){
+    group = (next_q2_group + offset) % 8;
+    best = 0;
+    // Find the oldest runnable process in this group.
+    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+
+      if(p->state != RUNNABLE ||
+         p->queue != Q2 ||
+         p->boost_active ||
+         p->group_id != group)
+        continue;
+
+      if(best == 0 ||
+         p->sched.ready_order < best->sched.ready_order){
+        best = p;
+      }
+    }
+    // Select the group and move to the next group.
+    if(best != 0){
+      next_q2_group = (group + 1) % 8;
+      return best;
+    }
+  }
+  return 0;
+}
+
+
 //!!Change 3!!
 // Select a RUNNABLE process from the specified queue.
 // Caller must hold ptable.lock.
@@ -487,6 +526,10 @@ pick_next_in_queue(int queue)
 {
   struct proc *p;
   struct proc *best = 0;
+
+  // change 3p
+  if (queue == Q2)
+    return pick_next_q2();
 
   for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
 
@@ -1142,7 +1185,13 @@ proc_setgroup(int pid, int group_id)
     return -1;
   }
 
-  p->group_id = group_id;
+  // change 3p
+  if (p->group_id != group_id)
+  {
+    p->group_id = group_id;
+    if (p->state == RUNNABLE && p->queue == Q2)
+      refresh_ready_order(p);
+  }
 
   release(&ptable.lock);
   return 0;

@@ -113,12 +113,15 @@ trap(struct trapframe *tf)
     tf->trapno == T_IRQ0 + IRQ_TIMER){
 
     // Higher-priority preemption takes precedence.
-    if(scheduler_preempt_needed(myproc())){
-      scheduler_preempt_yield();
-    }
-    else if(quantum_expired){
-      // Normal quantum expiration.
+    // change 3p
+    // Rotate the process if its quantum has finished.
+    if (quantum_expired)
+    {
       yield();
+    }
+    else if (scheduler_preempt_needed(myproc()))
+    {
+      scheduler_preempt_yield();
     }
   }
 
