@@ -479,6 +479,14 @@ scheduler_tick(void)
     if(p->continuous_wait_ticks < BOOST_THRESHOLD)
       p->continuous_wait_ticks++;
 
+    // Activate temporary priority boost.
+    if(!p->boost_active &&
+       p->continuous_wait_ticks >= BOOST_THRESHOLD){
+      p->boost_active = 1;
+      p->boost_return_queue = p->queue;
+      p->boost_order = next_boost_order++;
+    }
+
     // Apply aging.
     if(p->queue > Q0){
       p->queue_wait_ticks++;
@@ -489,16 +497,6 @@ scheduler_tick(void)
       }
     }
     else{
-      p->queue_wait_ticks = 0;
-    }
-
-    // Activate temporary priority boost.
-    if(!p->boost_active &&
-       p->continuous_wait_ticks >= BOOST_THRESHOLD){
-
-      p->boost_active = 1;
-      p->boost_return_queue = p->queue;
-      p->boost_order = ++next_boost_order;
       p->queue_wait_ticks = 0;
     }
   }
