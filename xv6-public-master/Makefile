@@ -208,6 +208,7 @@ UPROGS=\
 	_q0_starvation_test\
 	_inter_queue_starvation_test\
 	_schedtrace\
+	_trace_capacity_test\
 	
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)

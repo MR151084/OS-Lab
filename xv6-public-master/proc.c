@@ -62,9 +62,13 @@ finish_boost(struct proc *p)
   if(!p->boost_active)
     return;
 
+  int old_queue = p->queue;//change 3p
+
   // Restore the queue saved before boost activation.
   p->queue = p->boost_return_queue;
 
+  schedlog_record(ticks, p->pid, SCHED_EVENT_BOOST_END,old_queue, p->queue);//change 3p
+  
   p->boost_active = 0;
   p->boost_return_queue = p->queue;
   p->boost_order = 0;
@@ -668,6 +672,8 @@ scheduler(void)
       p->continuous_wait_ticks = 0;
 
       p->state = RUNNING;
+      
+      schedlog_record(ticks, p->pid, SCHED_EVENT_DISPATCH, p->queue, p->queue);      // change 3p
 
       swtch(&(c->scheduler), p->context);
 
@@ -793,12 +799,16 @@ scheduler_tick(void)
     #if VICEOS_BOOST_ENABLED
         // Boost takes precedence over Aging.
         if(p->continuous_wait_ticks >= BOOST_THRESHOLD){
+          
+          int old_queue = p->queue;// change 3p
 
           p->boost_active = 1;
           p->boost_return_queue = p->queue;
 
           // Temporarily move the process to Q0.
           p->queue = Q0;
+
+          schedlog_record(ticks, p->pid, SCHED_EVENT_BOOST_START, old_queue, p->queue);// change 3p
 
           // PID breaks ties between processes boosted
           // during the same tick.
@@ -812,16 +822,19 @@ scheduler_tick(void)
 
     #if VICEOS_AGING_ENABLED
         // Promote the process by one queue level.
-        if(p->queue > Q0 &&
-          p->queue_wait_ticks >= AGING_THRESHOLD){
+        if (p->queue > Q0 && p->queue_wait_ticks >= AGING_THRESHOLD)
+        {
+          int old_queue = p->queue; // change 3p
 
           p->queue--;
           p->queue_wait_ticks = 0;
 
+          schedlog_record(ticks, p->pid, SCHED_EVENT_AGING, old_queue, p->queue);// change 3p
+
           // Join the end of the destination queue.
           refresh_ready_order(p);
         }
-    #endif
+#endif
   }
 
   release(&ptable.lock);
