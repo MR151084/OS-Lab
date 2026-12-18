@@ -16,7 +16,6 @@ struct {
 static struct proc *initproc;
 
 int nextpid = 1;
-static uint next_boost_order = 0;
 
 //!!Change 3!!
 static uint next_ready_order = 0;
@@ -50,6 +49,27 @@ enqueue_runnable(struct proc *p)
 {
   refresh_ready_order(p);
   p->state = RUNNABLE;
+}
+
+//!!Change 3!!
+// End temporary priority boost and restore normal queue.
+// Caller must hold ptable.lock.
+static void
+finish_boost(struct proc *p)
+{
+  if(!p->boost_active)
+    return;
+
+  // Restore the queue saved before boost activation.
+  p->queue = p->boost_return_queue;
+
+  p->boost_active = 0;
+  p->boost_return_queue = p->queue;
+  p->boost_order = 0;
+
+  // Start a new waiting period after boost.
+  p->queue_wait_ticks = 0;
+  p->continuous_wait_ticks = 0;
 }
 
 // Must be called with interrupts disabled
@@ -134,6 +154,7 @@ found:
   p->boost_active = 0;
   p->boost_return_queue = Q2;
   p->boost_order = 0;
+  p->sched.dispatch_queue = Q2;
 
 
   release(&ptable.lock);
@@ -253,7 +274,10 @@ fork(void)
   np->tf->eax = 0;
   //m3
   // Inherit scheduler configuration from parent
-  np->queue = curproc->queue;
+  //!!Change 3!!
+  np->queue = curproc->boost_active
+              ? curproc->boost_return_queue
+              : curproc->queue;
   np->priority = curproc->priority;
   np->weight = curproc->weight;
   np->group_id = curproc->group_id;
@@ -322,14 +346,13 @@ exit(void)
 
   // m3
   // Clear temporary scheduler state
-  curproc->boost_active = 0;
-  curproc->boost_return_queue = curproc->queue;
-  curproc->boost_order = 0;
+  finish_boost(curproc);
+
   curproc->queue_wait_ticks = 0;
   curproc->continuous_wait_ticks = 0;
-  
+
   curproc->state = ZOMBIE;
-  //
+
   sched();
   panic("zombie exit");
 }
@@ -401,6 +424,9 @@ wait(void)
 static uint
 process_quantum_ticks(struct proc *p)
 {
+  if(p->boost_active)
+    return BOOST_QUANTUM_TICKS;
+
   switch(p->queue){
   case Q0:
     return Q0_QUANTUM_TICKS;
@@ -422,6 +448,32 @@ process_quantum_ticks(struct proc *p)
 
 
 //!!Change 3!!
+// Select the oldest runnable boosted process.
+// Ties are broken by ascending PID.
+// Caller must hold ptable.lock.
+static struct proc*
+pick_next_boost(void)
+{
+  struct proc *p;
+  struct proc *best = 0;
+
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+
+    if(p->state != RUNNABLE || !p->boost_active)
+      continue;
+
+    if(best == 0 ||
+       p->boost_order < best->boost_order ||
+       (p->boost_order == best->boost_order &&
+        p->pid < best->pid)){
+      best = p;
+    }
+  }
+
+  return best;
+}
+
+//!!Change 3!!
 // Select a RUNNABLE process from the specified queue.
 // Caller must hold ptable.lock.
 static struct proc*
@@ -432,7 +484,9 @@ pick_next_in_queue(int queue)
 
   for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
 
-    if(p->state != RUNNABLE || p->queue != queue)
+    if(p->state != RUNNABLE ||
+      p->queue != queue ||
+      p->boost_active)
       continue;
 
     if(best == 0){
@@ -463,12 +517,22 @@ pick_next_in_queue(int queue)
 
 // Select a process from the highest-priority non-empty queue.
 // Caller must hold ptable.lock.
+// Select the next process according to scheduler priority.
+// Caller must hold ptable.lock.
+//!!Change 3!!
 static struct proc*
 pick_next_runnable(void)
 {
   struct proc *p;
   int queue;
 
+  // Boosted processes have priority over normal Q0 processes.
+  p = pick_next_boost();
+
+  if(p != 0)
+    return p;
+
+  // Normal queue selection: Q0 -> Q1 -> Q2 -> Q3.
   for(queue = Q0; queue < NQUEUE; queue++){
 
     p = pick_next_in_queue(queue);
@@ -478,6 +542,84 @@ pick_next_runnable(void)
   }
 
   return 0;
+}
+
+//!!Change 3!!
+// Check whether the running process must yield
+// because a higher-priority queue has a runnable process.
+// Caller must not hold ptable.lock.
+int
+scheduler_preempt_needed(struct proc *current)
+{
+  struct proc *p;
+  int preempt = 0;
+
+  if(current == 0)
+    return 0;
+
+  acquire(&ptable.lock);
+
+  // A manual queue change must take effect at the
+  // next safe scheduling point.
+  if(current->sched.dispatch_queue != current->queue){
+    preempt = 1;
+  }
+  else{
+    // Only RUNNABLE processes make a queue active.
+    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+
+      if(p->state != RUNNABLE)
+        continue;
+
+      // Lower queue number means higher queue priority.
+      // A waiting boosted process preempts every normal process,
+      // including normal Q0 processes.
+      if(p->boost_active && !current->boost_active){
+        preempt = 1;
+        break;
+      }
+
+      // Normal queue priority comparison.
+      if(!current->boost_active &&
+        !p->boost_active &&
+        p->queue < current->queue){
+        preempt = 1;
+        break;
+      }
+    }
+  }
+
+  release(&ptable.lock);
+
+  return preempt;
+}
+
+
+// Yield the CPU due to strict-priority preemption.
+// Caller must not hold ptable.lock.
+void
+scheduler_preempt_yield(void)
+{
+  struct proc *p = myproc();
+
+  if(p == 0)
+    panic("scheduler_preempt_yield");
+
+  acquire(&ptable.lock);
+
+  // A manually changed queue requires a new position.
+  // Q1 loses its current turn when preempted by a higher queue.
+  if(p->sched.dispatch_queue != p->queue || p->queue == Q1){
+    enqueue_runnable(p);
+  }
+  else{
+    // Q2 and Q3 preserve their previous scheduling position.
+    p->state = RUNNABLE;
+  }
+
+  sched();
+
+  release(&ptable.lock);
 }
 
 
@@ -515,8 +657,13 @@ scheduler(void)
       switchuvm(p);
 
       // Initialize a fresh scheduling turn.
+      p->sched.dispatch_queue = p->queue;
       p->sched.quantum_ticks = process_quantum_ticks(p);
       p->sched.slice_ticks = 0;
+
+      // Reset waiting statistics when dispatching.
+      p->queue_wait_ticks = 0;
+      p->continuous_wait_ticks = 0;
 
       p->state = RUNNING;
 
@@ -562,12 +709,17 @@ sched(void)
 void
 yield(void)
 {
-  acquire(&ptable.lock);  //DOC: yieldlock
+  struct proc *p = myproc();
 
-  //!!Change 3!!
-  enqueue_runnable(myproc());
+  acquire(&ptable.lock);
+
+  // A boosted process loses its boost after releasing the CPU.
+  finish_boost(p);
+
+  enqueue_runnable(p);
 
   sched();
+
   release(&ptable.lock);
 }
 
@@ -596,6 +748,8 @@ forkret(void)
 //!!Change 3!!
 // Update scheduler statistics on every timer tick.
 // Returns 1 when the running process has exhausted its quantum.
+// Update CPU time, waiting statistics, Aging and Boost.
+// Returns 1 when the running process has exhausted its quantum.
 int
 scheduler_tick(void)
 {
@@ -608,6 +762,7 @@ scheduler_tick(void)
 
     // Account CPU time for the running process.
     if(p->state == RUNNING){
+
       p->sched.cpu_time++;
       p->sched.slice_ticks++;
 
@@ -622,33 +777,47 @@ scheduler_tick(void)
     if(p->state != RUNNABLE)
       continue;
 
+    // Already boosted processes are excluded from Aging.
+    if(p->boost_active)
+      continue;
+
     // Count continuous waiting time.
-    if(!p->boost_active &&
-       p->continuous_wait_ticks < BOOST_THRESHOLD){
+    if(p->continuous_wait_ticks < BOOST_THRESHOLD)
       p->continuous_wait_ticks++;
-    }
 
-    // Apply aging only to processes without an active boost.
-    if(!p->boost_active){
-      if(p->queue > Q0){
-        p->queue_wait_ticks++;
+    // Boost takes precedence over Aging.
+    if(p->continuous_wait_ticks >= BOOST_THRESHOLD){
 
-        if(p->queue_wait_ticks >= AGING_THRESHOLD){
-          p->queue--;
-          p->queue_wait_ticks = 0;
-        }
-      }
-      else{
-        p->queue_wait_ticks = 0;
-      }
-    }
-
-    // Activate temporary priority boost after aging.
-    if(!p->boost_active &&
-       p->continuous_wait_ticks >= BOOST_THRESHOLD){
       p->boost_active = 1;
       p->boost_return_queue = p->queue;
-      p->boost_order = next_boost_order++;
+
+      // Temporarily move the process to Q0.
+      p->queue = Q0;
+
+      // All processes boosted in the same tick have
+      // the same boost_order; PID breaks ties.
+      p->boost_order = ticks;
+
+      p->queue_wait_ticks = 0;
+
+      continue;
+    }
+
+    // Apply Aging only when Boost is not activated.
+    if(p->queue > Q0){
+
+      p->queue_wait_ticks++;
+
+      if(p->queue_wait_ticks >= AGING_THRESHOLD){
+
+        p->queue--;
+        p->queue_wait_ticks = 0;
+
+        // Join the end of the destination queue.
+        refresh_ready_order(p);
+      }
+    }
+    else{
       p->queue_wait_ticks = 0;
     }
   }
@@ -657,6 +826,7 @@ scheduler_tick(void)
 
   return quantum_expired;
 }
+
 // Atomically release lock and sleep on chan.
 // Reacquires lock when awakened.
 void
@@ -683,12 +853,7 @@ sleep(void *chan, struct spinlock *lk)
   
   //m3
     // End temporary boost when the process sleeps.
-  if(p->boost_active){
-    p->boost_active = 0;
-    p->queue = p->boost_return_queue;
-    p->boost_return_queue = p->queue;
-    p->boost_order = 0;
-  }
+  finish_boost(p);
   //m3
 
   // Go to sleep.

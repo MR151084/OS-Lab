@@ -110,9 +110,17 @@ trap(struct trapframe *tf)
   // If interrupts were on while locks held, would need to check nlock.
   //!!Change 3!!
   if(myproc() && myproc()->state == RUNNING &&
-    tf->trapno == T_IRQ0+IRQ_TIMER &&
-    quantum_expired)
-    yield();
+    tf->trapno == T_IRQ0 + IRQ_TIMER){
+
+    // Higher-priority preemption takes precedence.
+    if(scheduler_preempt_needed(myproc())){
+      scheduler_preempt_yield();
+    }
+    else if(quantum_expired){
+      // Normal quantum expiration.
+      yield();
+    }
+  }
 
   // Check if the process has been killed since we yielded
   if(myproc() && myproc()->killed && (tf->cs&3) == DPL_USER)

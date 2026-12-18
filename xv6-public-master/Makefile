@@ -193,6 +193,8 @@ UPROGS=\
 	_q0_test\
 	_q0_rr_test\
 	_q1_test\
+	_strict_test\
+	_strict_order_test\
 	
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)

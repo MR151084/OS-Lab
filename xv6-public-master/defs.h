@@ -136,6 +136,8 @@ int proc_getschedinfo(int pid, uint addr);
 
 //!!Change 3!!
 int scheduler_tick(void);
+int scheduler_preempt_needed(struct proc *current);
+void scheduler_preempt_yield(void);
 
 // swtch.S
 void            swtch(struct context**, struct context*);

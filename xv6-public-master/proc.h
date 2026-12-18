@@ -41,6 +41,9 @@ struct sched_runtime {
   uint cpu_time;
   uint quantum_ticks;
   uint slice_ticks;
+
+  // Queue in which the current scheduling turn started.
+  int dispatch_queue;
 };
 
 // Per-process state
