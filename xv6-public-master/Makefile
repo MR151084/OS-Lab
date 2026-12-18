@@ -204,6 +204,8 @@ UPROGS=\
 	_aging_version_test\
 	_boost_test\
 	_boost_hierarchy_test\
+	_q0_starvation_test\
+	_inter_queue_starvation_test\
 	
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)
