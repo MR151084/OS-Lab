@@ -34,6 +34,15 @@ struct context {
 
 enum procstate { UNUSED, EMBRYO, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
 
+//!!Change 3!!
+// Shared runtime state for CPU scheduling.
+struct sched_runtime {
+  uint ready_order;
+  uint cpu_time;
+  uint quantum_ticks;
+  uint slice_ticks;
+};
+
 // Per-process state
 struct proc {
   uint sz;                     // Size of process memory (bytes)
@@ -60,6 +69,10 @@ struct proc {
   // Aging information
   int queue_wait_ticks;
   int continuous_wait_ticks;
+
+  //!!Change 3!!
+  // Shared scheduler runtime information
+  struct sched_runtime sched;
 
   // Temporary Priority Boost
   int boost_active;

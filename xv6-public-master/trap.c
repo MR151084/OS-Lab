@@ -33,9 +33,11 @@ idtinit(void)
 }
 
 //PAGEBREAK: 41
+//!!Change 3!!
 void
 trap(struct trapframe *tf)
 {
+  int quantum_expired = 0;
   if(tf->trapno == T_SYSCALL){
     if(myproc()->killed)
       exit();
@@ -55,7 +57,8 @@ trap(struct trapframe *tf)
       release(&tickslock);
 
       // Update scheduler waiting statistics once per global tick. m3
-      scheduler_tick();
+      //!!Change 3!!
+      quantum_expired = scheduler_tick();
     }
     lapiceoi();
     break;
@@ -105,8 +108,10 @@ trap(struct trapframe *tf)
 
   // Force process to give up CPU on clock tick.
   // If interrupts were on while locks held, would need to check nlock.
+  //!!Change 3!!
   if(myproc() && myproc()->state == RUNNING &&
-     tf->trapno == T_IRQ0+IRQ_TIMER)
+    tf->trapno == T_IRQ0+IRQ_TIMER &&
+    quantum_expired)
     yield();
 
   // Check if the process has been killed since we yielded

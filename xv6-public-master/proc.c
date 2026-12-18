@@ -17,6 +17,10 @@ static struct proc *initproc;
 
 int nextpid = 1;
 static uint next_boost_order = 0;
+
+//!!Change 3!!
+static uint next_ready_order = 0;
+
 extern void forkret(void);
 extern void trapret(void);
 
@@ -26,6 +30,16 @@ void
 pinit(void)
 {
   initlock(&ptable.lock, "ptable");
+}
+
+//!!Change 3!!
+// Add a process to the ready queue with a new scheduling order.
+// Caller must hold ptable.lock.
+static void
+enqueue_runnable(struct proc *p)
+{
+  p->sched.ready_order = ++next_ready_order;
+  p->state = RUNNABLE;
 }
 
 // Must be called with interrupts disabled
@@ -100,6 +114,13 @@ found:
   p->queue_wait_ticks = 0;
   p->continuous_wait_ticks = 0;
 
+  //!!Change 3!!
+  // Initialize shared scheduler runtime state.
+  p->sched.ready_order = 0;
+  p->sched.cpu_time = 0;
+  p->sched.quantum_ticks = 0;
+  p->sched.slice_ticks = 0;
+
   p->boost_active = 0;
   p->boost_return_queue = Q2;
   p->boost_order = 0;
@@ -165,7 +186,8 @@ userinit(void)
   // because the assignment might not be atomic.
   acquire(&ptable.lock);
 
-  p->state = RUNNABLE;
+  //!!Change 3!!
+  enqueue_runnable(p);
 
   release(&ptable.lock);
 }
@@ -238,7 +260,8 @@ fork(void)
 
   acquire(&ptable.lock);
 
-  np->state = RUNNABLE;
+  //!!Change 3!!
+  enqueue_runnable(np);
 
   release(&ptable.lock);
 
@@ -362,6 +385,92 @@ wait(void)
   return waitpid(-1);
 }
 
+
+//!!Change 3!!
+// Calculate the time quantum for a process.
+static uint
+process_quantum_ticks(struct proc *p)
+{
+  switch(p->queue){
+  case Q0:
+    return Q0_QUANTUM_TICKS;
+
+  case Q1:
+    return Q1_BASE_QUANTUM_TICKS * p->weight;
+
+  case Q2:
+    return Q2_QUANTUM_TICKS;
+
+  case Q3:
+    return Q3_QUANTUM_TICKS;
+
+  default:
+    panic("scheduler: invalid queue");
+    return Q0_QUANTUM_TICKS;
+  }
+}
+
+
+//!!Change 3!!
+// Select a RUNNABLE process from the specified queue.
+// Caller must hold ptable.lock.
+static struct proc*
+pick_next_in_queue(int queue)
+{
+  struct proc *p;
+  struct proc *best = 0;
+
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+
+    if(p->state != RUNNABLE || p->queue != queue)
+      continue;
+
+    if(best == 0){
+      best = p;
+      continue;
+    }
+
+    // Q0: Priority Scheduling.
+    if(queue == Q0){
+
+      if(p->priority < best->priority ||
+         (p->priority == best->priority &&
+          p->sched.ready_order < best->sched.ready_order)){
+        best = p;
+      }
+    }
+
+    // Other queues: temporary FIFO fallback.
+    // Q1 uses FIFO order with a weight-based time quantum.
+    else{
+      if(p->sched.ready_order < best->sched.ready_order)
+        best = p;
+    }
+  }
+
+  return best;
+}
+
+// Select a process from the highest-priority non-empty queue.
+// Caller must hold ptable.lock.
+static struct proc*
+pick_next_runnable(void)
+{
+  struct proc *p;
+  int queue;
+
+  for(queue = Q0; queue < NQUEUE; queue++){
+
+    p = pick_next_in_queue(queue);
+
+    if(p != 0)
+      return p;
+  }
+
+  return 0;
+}
+
+
 //PAGEBREAK: 42
 // Per-CPU process scheduler.
 // Each CPU calls scheduler() after setting itself up.
@@ -370,39 +479,46 @@ wait(void)
 //  - swtch to start running that process
 //  - eventually that process transfers control
 //      via swtch back to the scheduler.
+//!!Change 3!!
 void
 scheduler(void)
 {
   struct proc *p;
   struct cpu *c = mycpu();
+
   c->proc = 0;
-  
+
   for(;;){
+
     // Enable interrupts on this processor.
     sti();
 
-    // Loop over process table looking for process to run.
     acquire(&ptable.lock);
-    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
-      if(p->state != RUNNABLE)
-        continue;
 
-      // Switch to chosen process.  It is the process's job
-      // to release ptable.lock and then reacquire it
-      // before jumping back to us.
+    // Select the next process according to queue policies.
+    p = pick_next_runnable();
+
+    if(p != 0){
+
       c->proc = p;
+
       switchuvm(p);
+
+      // Initialize a fresh scheduling turn.
+      p->sched.quantum_ticks = process_quantum_ticks(p);
+      p->sched.slice_ticks = 0;
+
       p->state = RUNNING;
 
       swtch(&(c->scheduler), p->context);
+
       switchkvm();
 
-      // Process is done running for now.
-      // It should have changed its p->state before coming back.
+      // The process has stopped running.
       c->proc = 0;
     }
-    release(&ptable.lock);
 
+    release(&ptable.lock);
   }
 }
 
@@ -437,7 +553,10 @@ void
 yield(void)
 {
   acquire(&ptable.lock);  //DOC: yieldlock
-  myproc()->state = RUNNABLE;
+
+  //!!Change 3!!
+  enqueue_runnable(myproc());
+
   sched();
   release(&ptable.lock);
 }
@@ -464,14 +583,32 @@ forkret(void)
 }
 //m3
 // Update scheduler waiting statistics on each timer tick.
-void
+//!!Change 3!!
+// Update scheduler statistics on every timer tick.
+// Returns 1 when the running process has exhausted its quantum.
+int
 scheduler_tick(void)
 {
   struct proc *p;
+  int quantum_expired = 0;
 
   acquire(&ptable.lock);
 
   for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+
+    // Account CPU time for the running process.
+    if(p->state == RUNNING){
+      p->sched.cpu_time++;
+      p->sched.slice_ticks++;
+
+      if(p->sched.quantum_ticks > 0 &&
+         p->sched.slice_ticks >= p->sched.quantum_ticks){
+        quantum_expired = 1;
+      }
+
+      continue;
+    }
+
     if(p->state != RUNNABLE)
       continue;
 
@@ -507,6 +644,8 @@ scheduler_tick(void)
   }
 
   release(&ptable.lock);
+
+  return quantum_expired;
 }
 // Atomically release lock and sleep on chan.
 // Reacquires lock when awakened.
@@ -570,9 +709,10 @@ wakeup1(void *chan)
 {
   struct proc *p;
 
+  //!!Change 3!!
   for(p = ptable.proc; p < &ptable.proc[NPROC]; p++)
     if(p->state == SLEEPING && p->chan == chan)
-      p->state = RUNNABLE;
+      enqueue_runnable(p);
 }
 
 // Wake up all processes sleeping on chan.
@@ -598,7 +738,8 @@ kill(int pid)
       p->killed = 1;
       // Wake process from sleep if necessary.
       if(p->state == SLEEPING)
-        p->state = RUNNABLE;
+        //!!Change 3!!
+        enqueue_runnable(p);
       release(&ptable.lock);
       return 0;
     }
