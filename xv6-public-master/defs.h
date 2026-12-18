@@ -139,6 +139,11 @@ int scheduler_tick(void);
 int scheduler_preempt_needed(struct proc *current);
 void scheduler_preempt_yield(void);
 
+// change 3p
+void schedlog_init(void);
+void schedlog_record(uint tick, int pid, int type, int from_queue, int to_queue);
+int schedlog_read(pde_t *pgdir, uint addr, int max_events);
+
 // swtch.S
 void            swtch(struct context**, struct context*);
 

@@ -53,4 +53,18 @@ struct sched_info {
   int tickets;
 };
 
+//change 3p
+#define SCHED_TRACE_CAPACITY 4096
+#define SCHED_EVENT_DISPATCH    1
+#define SCHED_EVENT_AGING       2
+#define SCHED_EVENT_BOOST_START 3
+#define SCHED_EVENT_BOOST_END   4
+
+struct sched_event {
+  unsigned int tick;
+  int pid;
+  int type;
+  int from_queue;
+  int to_queue;
+};
 #endif

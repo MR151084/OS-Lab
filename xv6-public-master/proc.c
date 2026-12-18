@@ -29,6 +29,8 @@ void
 pinit(void)
 {
   initlock(&ptable.lock, "ptable");
+  // change 3p
+  schedlog_init();
 }
 
 //!!Change 3!!
