@@ -208,12 +208,14 @@ UPROGS=\
 	_boost_order_test\
 	_q0_starvation_test\
 	_inter_queue_starvation_test\
+	_queue_change_test\
 	_schedtrace\
 	_trace_capacity_test\
 	_q2_test\
 	_q2_sleep_test\
 	_q3_test\
 	_q3_edges\
+	
 
 
 fs.img: mkfs README $(UPROGS)
