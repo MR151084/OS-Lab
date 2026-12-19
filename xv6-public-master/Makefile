@@ -205,6 +205,7 @@ UPROGS=\
 	_aging_version_test\
 	_boost_test\
 	_boost_hierarchy_test\
+	_boost_order_test\
 	_q0_starvation_test\
 	_inter_queue_starvation_test\
 	_schedtrace\
@@ -214,7 +215,7 @@ UPROGS=\
 	_q3_test\
 	_q3_edges\
 
-	
+
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)
 

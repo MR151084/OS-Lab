@@ -116,6 +116,15 @@ runcmd(struct cmd *cmd)
     ecmd = (struct execcmd*)cmd;
     if(ecmd->argv[0] == 0)
       exit();
+
+    // Shell command processes inherit Q0 from the shell. Move each
+    // external command to the normal default scheduling configuration.
+    if(setqueue(getpid(), Q2) < 0 ||
+       setpriority(getpid(), 5) < 0){
+      printf(2, "scheduler: cannot configure command process\n");
+      exit();
+    }
+
     exec(ecmd->argv[0], ecmd->argv);
     printf(2, "exec %s failed\n", ecmd->argv[0]);
     break;
@@ -672,6 +681,13 @@ main(void)
   static char expanded[100];
 
   int fd, history_result, command_len;
+
+  // The interactive shell itself is a system process in Q0.
+  if(setqueue(getpid(), Q0) < 0 ||
+     setpriority(getpid(), 0) < 0){
+    printf(2, "scheduler: cannot configure shell\n");
+    exit();
+  }
 
   // Ensure that three file descriptors are open.
   while((fd = open("console", O_RDWR)) >= 0){

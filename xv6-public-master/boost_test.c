@@ -7,6 +7,157 @@
 #define BOOST_MARKER_GROUP 7
 #define INITIAL_GROUP 0
 
+//change 3p
+static struct sched_event events[SCHED_TRACE_CAPACITY];
+static int run_boost_end_test(int use_sleep)
+{
+  int ready[2], release[2];
+  int child, token = 1;
+  int i, n;
+  int seen_start = 0;
+  int seen_end = 0;
+  uint start;
+  struct sched_info info;
+
+  printf(1, "\n=== Boost End on %s Test ===\n",
+         use_sleep ? "Sleep" : "Exit");
+
+  if(pipe(ready) < 0)
+    return -1;
+
+  if(pipe(release) < 0){
+    close(ready[0]);
+    close(ready[1]);
+    return -1;
+  }
+
+  child = fork();
+
+  if(child < 0){
+    close(ready[0]);
+    close(ready[1]);
+    close(release[0]);
+    close(release[1]);
+    return -1;
+  }
+
+  if(child == 0){
+    close(ready[0]);
+    close(release[1]);
+
+    if(write(ready[1], &token, sizeof(token))
+       != sizeof(token))
+      exit();
+
+    close(ready[1]);
+
+    if(read(release[0], &token, sizeof(token))
+       != sizeof(token))
+      exit();
+
+    close(release[0]);
+
+    // End boost by sleeping or exiting.
+    if(use_sleep){
+      sleep(100);
+      while(1)
+        ;
+    }
+
+    exit();
+  }
+
+  close(ready[1]);
+  close(release[0]);
+
+  if(read(ready[0], &token, sizeof(token))
+     != sizeof(token)){
+    close(ready[0]);
+    close(release[1]);
+    kill(child);
+    wait();
+    return -1;
+  }
+
+  close(ready[0]);
+
+  if(setqueue(getpid(), Q0) < 0 ||
+     setpriority(getpid(), 1) < 0 ||
+     setqueue(child, Q3) < 0 ||
+     setpriority(child, 5) < 0){
+
+    close(release[1]);
+    kill(child);
+    wait();
+    return -1;
+  }
+
+  start = uptime();
+
+  if(write(release[1], &token, sizeof(token))
+     != sizeof(token)){
+    close(release[1]);
+    kill(child);
+    wait();
+    return -1;
+  }
+
+  close(release[1]);
+
+  while((uint)(uptime() - start) <
+        BOOST_THRESHOLD + BOOST_TEST_MARGIN)
+    ;
+
+  n = getschedtrace(events, SCHED_TRACE_CAPACITY);
+
+  for(i = 0; i < n; i++){
+
+    if(events[i].pid != child)
+      continue;
+
+    if(events[i].type == SCHED_EVENT_BOOST_START &&
+       events[i].from_queue == Q1 &&
+       events[i].to_queue == Q0){
+
+      seen_start = 1;
+      printf(1, "PASS: Boost started at tick %d\n",
+             events[i].tick);
+    }
+
+    if(seen_start &&
+       events[i].type == SCHED_EVENT_BOOST_END &&
+       events[i].from_queue == Q0 &&
+       events[i].to_queue == Q1){
+
+      seen_end = 1;
+      printf(1, "PASS: Boost ended at tick %d\n",
+             events[i].tick);
+    }
+  }
+
+  if(use_sleep){
+    if(getschedinfo(child, &info) < 0 ||
+       info.queue != Q1){
+      printf(1, "FAIL: Queue restoration\n");
+      seen_end = 0;
+    }
+    else{
+      printf(1, "PASS: Queue restored to Q1\n");
+    }
+  }
+
+  kill(child);
+  wait();
+
+  if(seen_start && seen_end){
+    printf(1, "=== Boost End Test PASSED ===\n");
+    return 0;
+  }
+
+  printf(1, "=== Boost End Test FAILED ===\n");
+  return -1;
+}
+
 int
 main(void)
 {
@@ -203,6 +354,13 @@ main(void)
   // Stop and reap child.
   kill(child);
   wait();
+  // Test boost termination on sleep.
+  if (run_boost_end_test(1) < 0)
+    failed = 1;
+
+  // Test boost termination on exit.
+  if (run_boost_end_test(0) < 0)
+    failed = 1;
 
   if(failed == 0)
     printf(1, "\n=== Boost Test PASSED ===\n");
