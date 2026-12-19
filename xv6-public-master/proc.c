@@ -21,9 +21,9 @@ int nextpid = 1;
 static uint next_ready_order = 0;
 static int next_q2_group = 0;// change 3p
 // change 3p: state of the Q3 pseudorandom generator
-// static uint lottery_state = 123456789U;
-// static uint lottery_state = 987654321U;
-static uint lottery_state = 246813579U;
+static uint lottery_state = 123456789U;
+//static uint lottery_state = 987654321U;
+//static uint lottery_state = 246813579U;
 
 extern void forkret(void);
 extern void trapret(void);
@@ -203,6 +203,7 @@ userinit(void)
   extern char _binary_initcode_start[], _binary_initcode_size[];
 
   p = allocproc();
+  p->queue = Q0;
   p->priority = 0;
   
   initproc = p;
