@@ -25,7 +25,7 @@ static int count_dispatches(int n, uint start, uint end, int first, int last)
     if(events[i].from_queue != Q2)
       continue;
 
-    if(events[i].tick < start || events[i].tick > end)
+    if(events[i].tick < start || events[i].tick >= end)
       continue;
 
     if(events[i].pid >= first &&
@@ -160,7 +160,7 @@ main(void)
 
   // Phase 1: Group 0 is inactive.
   printf(1, "\n--- Phase 1: Group 0 Sleeping ---\n");
-
+  sleep(20);
   start_before = uptime();
 
   sleep(TEST_TICKS);

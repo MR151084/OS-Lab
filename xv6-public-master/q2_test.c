@@ -11,8 +11,7 @@
 static int pids[CHILDREN];
 static struct sched_event events[SCHED_TRACE_CAPACITY];
 
-int
-main(void)
+int main(void)
 {
   int i, pid, n;
   int count[CHILDREN];
@@ -23,6 +22,7 @@ main(void)
   int failed = 0;
   int ready_pipe[2];
   char ready;
+  uint start_tick, end_tick;
 
   // Initialize counters.
   for(i = 0; i < CHILDREN; i++)
@@ -129,8 +129,10 @@ main(void)
   printf(1, "Created 2 processes in Group 1\n");
   printf(1, "Waiting %d ticks...\n", TEST_TICKS);
 
-  // Sleep while children compete for CPU.
+  // Measure only after all six children are ready.
+  start_tick = uptime();
   sleep(TEST_TICKS);
+  end_tick = uptime();
 
   // Stop all children.
   for(i = 0; i < CHILDREN; i++)
@@ -155,6 +157,9 @@ main(void)
        events[i].from_queue != Q2)
       continue;
 
+    if (events[i].tick < start_tick || events[i].tick >= end_tick)
+        continue;
+
     for(pid = 0; pid < CHILDREN; pid++){
 
       if(events[i].pid == pids[pid]){
@@ -172,6 +177,14 @@ main(void)
   }
 
   total = group0 + group1;
+  printf(1, "\nTest window: [%d, %d)\n", start_tick, end_tick);
+  if (total >= 120){
+    printf(1, "PASS: At least 120 child dispatches recorded\n");
+  }
+  else{
+    printf(1, "FAIL: Fewer than 120 child dispatches recorded\n");
+    failed++;
+  }
 
   printf(1, "\n--- Dispatch Results ---\n");
 

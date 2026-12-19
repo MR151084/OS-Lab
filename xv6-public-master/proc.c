@@ -20,6 +20,10 @@ int nextpid = 1;
 //!!Change 3!!
 static uint next_ready_order = 0;
 static int next_q2_group = 0;// change 3p
+// change 3p: state of the Q3 pseudorandom generator
+// static uint lottery_state = 123456789U;
+// static uint lottery_state = 987654321U;
+static uint lottery_state = 246813579U;
 
 extern void forkret(void);
 extern void trapret(void);
@@ -517,6 +521,66 @@ pick_next_q2(void)
   return 0;
 }
 
+// change 3p
+// Generate a pseudorandom number using xorshift32.
+// Caller must hold ptable.lock.
+static uint
+lottery_random(void)
+{
+  lottery_state ^= lottery_state << 13;
+  lottery_state ^= lottery_state >> 17;
+  lottery_state ^= lottery_state << 5;
+
+  return lottery_state;
+}
+
+
+// change 3p
+// Select one runnable process from Q3 using Lottery Scheduling.
+// Caller must hold ptable.lock.
+static struct proc*
+pick_next_q3(void)
+{
+  struct proc *p;
+  uint total = 0;
+  uint winning_ticket;
+
+  // First pass: count the tickets of eligible processes.
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+
+    if(p->state == RUNNABLE &&
+       p->queue == Q3 &&
+       !p->boost_active){
+
+      total += p->tickets;
+    }
+  }
+
+  // No runnable Q3 process exists.
+  if(total == 0)
+    return 0;
+
+  // Pick one ticket in the range [0, total - 1].
+  winning_ticket = lottery_random() % total;
+
+  // Second pass: find the owner of the winning ticket.
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+
+    if(p->state != RUNNABLE ||
+       p->queue != Q3 ||
+       p->boost_active)
+      continue;
+
+    if(winning_ticket < (uint)p->tickets)
+      return p;
+
+    winning_ticket -= p->tickets;
+  }
+
+  // The process table remains locked during both passes,
+  // so a valid winning ticket should always have an owner.
+  return 0;
+}
 
 //!!Change 3!!
 // Select a RUNNABLE process from the specified queue.
@@ -530,6 +594,10 @@ pick_next_in_queue(int queue)
   // change 3p
   if (queue == Q2)
     return pick_next_q2();
+
+  // change 3p
+  if (queue == Q3)
+    return pick_next_q3();
 
   for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
 

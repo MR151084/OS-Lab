@@ -211,6 +211,9 @@ UPROGS=\
 	_trace_capacity_test\
 	_q2_test\
 	_q2_sleep_test\
+	_q3_test\
+	_q3_edges\
+
 	
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)
