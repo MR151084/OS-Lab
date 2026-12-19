@@ -215,6 +215,7 @@ UPROGS=\
 	_q2_sleep_test\
 	_q3_test\
 	_q3_edges\
+	_final_test\
 	
 
 
